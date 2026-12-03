@@ -63,12 +63,55 @@ function pipelineView(list) {
     </section>`).join('');
 }
 
+// ---- email sending: whether Gmail is set up, and what the scheduled runs did
+
+const mail = { status: null, log: null, loading: false, open: false };
+
+async function loadMailStatus() {
+  if (mail.loading) return;
+  mail.loading = true;
+  renderMailBox();
+  const [status, log] = await Promise.all([
+    ctx.db.callFunction('onboarding-email', { kind: 'status' }).catch((e) => ({ configured: false, message: `Could not check: ${e.message}` })),
+    ctx.db.list('email_log').catch(() => []),
+  ]);
+  mail.status = status;
+  mail.log = [...log].sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))).slice(0, 7);
+  mail.loading = false;
+  renderMailBox();
+}
+
+function mailBox() {
+  const st = mail.status;
+  const KIND = { stall: 'Daily reminder', export: 'Weekly export' };
+  const head = mail.loading && !st ? '<p class="muted small">Checking…</p>'
+    : !st ? ''
+    : st.configured
+      ? `<p class="note ok">${esc(st.message)}</p>`
+      : `<div class="note warn"><strong>Emails are not being sent.</strong> ${esc(st.message)}</div>`;
+  const rows = (mail.log || []).map((r) => {
+    const failed = /^Failed:/i.test(r.detail || '');
+    return `<li><div>${esc(KIND[r.kind] || r.kind)} · ${esc(fmtDate(r.sent_on, { weekday: 'short', month: 'short', day: 'numeric' }))}
+      ${failed ? '<span class="badge bad">Failed</span>' : r.recipients ? `<span class="badge good">Sent to ${r.recipients}</span>` : '<span class="badge">Nothing sent</span>'}</div>
+      <div class="faint small">${esc(r.detail || '')}</div></li>`;
+  }).join('');
+  return `
+    ${head}
+    <h4>Recent scheduled runs</h4>
+    ${mail.log == null ? '' : rows ? `<ul class="notes">${rows}</ul>` : '<p class="faint small">No scheduled runs yet. The first one happens at 7:30 AM Central.</p>'}
+    <p><button class="btn small" data-action="mail-check"${mail.loading ? ' disabled' : ''}>${mail.loading ? 'Checking…' : 'Check again'}</button></p>`;
+}
+function renderMailBox() {
+  const box = ctx.$('#mail-box');
+  if (box) box.innerHTML = mailBox();
+}
+
 function settingsCard() {
   const { S } = ctx;
   const team = S.leaders.filter((l) => (l.tags || []).includes(ONBOARDING_TAG));
   const noEmail = team.filter((l) => !l.email);
   return `
-    <details class="card">
+    <details class="card" id="onb-settings"${mail.open ? ' open' : ''}>
       <summary><strong>Onboarding settings</strong> <span class="faint small">admins only</span></summary>
       <h4>Stall reminders</h4>
       <p class="muted small">A prospect is "stalled" after this many days in a stage (2 to 5). Each morning at 7:30 Central, one summary email goes to everyone tagged ${esc(ONBOARDING_TAG)}, only if someone is stalled.</p>
@@ -80,8 +123,13 @@ function settingsCard() {
       </form>
       <h4>${esc(ONBOARDING_TAG)} <span class="count">${team.length}</span></h4>
       <p class="small">${team.length ? esc(team.map((l) => l.name).join(', ')) : '<span class="faint">No one is tagged yet, so no reminder emails will be sent.</span>'}</p>
-      ${noEmail.length ? `<p class="note warn">No email on file, so they will not get reminders: ${esc(noEmail.map((l) => l.name).join(', '))}</p>` : ''}
+      ${team.length && noEmail.length === team.length
+        ? `<p class="note warn"><strong>No one tagged ${esc(ONBOARDING_TAG)} has an email on file, so the daily reminder goes to no one.</strong> Link their accounts under More &gt; Accounts, or add an email on their roster entry.</p>`
+        : noEmail.length ? `<p class="note warn">No email on file, so they will not get reminders: ${esc(noEmail.map((l) => l.name).join(', '))}</p>` : ''}
       <p class="muted small">To add or remove someone: Roster &gt; Edit next to their name &gt; Tags.</p>
+      <h4>Email sending</h4>
+      <p class="muted small">Emails are sent from a Gmail account set up in Supabase (see the README). This checks the setup without sending anything.</p>
+      <div id="mail-box">${mailBox()}</div>
       <h4>Test the emails</h4>
       <p class="muted small">Sends to your own email only, right now. The weekly export normally goes to all admins every Monday morning.</p>
       <div class="row">
@@ -417,8 +465,18 @@ export const actions = {
     try {
       const out = await ctx.db.callFunction('onboarding-email', { kind: el.dataset.v, test: true });
       ctx.toast(out.message || 'Sent. Check your inbox.');
+    } catch (err) {
+      ctx.toast(`Test email not sent. ${err.message}`, true);
+      loadMailStatus();
     } finally {
       el.disabled = false;
     }
   },
+  'mail-check': () => loadMailStatus(),
 };
+
+document.addEventListener('toggle', (e) => {
+  if (e.target.id !== 'onb-settings') return;
+  mail.open = e.target.open;
+  if (mail.open && !mail.status && !mail.loading) loadMailStatus();
+}, true);

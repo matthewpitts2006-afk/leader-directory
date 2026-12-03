@@ -59,6 +59,20 @@ The emails are sent from your Gmail account using a Gmail **App Password**. This
 
 Never put the App Password in this repository, in `config.js`, or in a chat. It lives only in Supabase's secrets.
 
+**Checking it works:** **Onboarding > Onboarding settings > Email sending** signs in to Gmail without sending anything and says either "Ready" or exactly what is wrong. Below it, **Recent scheduled runs** shows the last 7 automatic sends, including any that failed and why.
+
+**If emails are not arriving:**
+
+| What you see | What to do |
+| --- | --- |
+| "the GMAIL_USER ... secret is missing" | Add the missing secret in Supabase: **Edge Functions > Secrets**. The names must be exactly `GMAIL_USER` and `GMAIL_APP_PASSWORD`. |
+| "has N characters, but a Gmail App Password has 16" | You likely pasted your normal Google password. Create an App Password and paste its 16 letters instead. Spaces are fine. |
+| "Gmail rejected the sign-in (535)" | The address and App Password don't match, or the App Password was deleted. Make a new one for the same account as `GMAIL_USER`. |
+| "Gmail requires an App Password (534)" | Turn on 2-Step Verification for that Google account, then create an App Password. |
+| "Could not connect to Gmail" | Usually temporary. Try **Check again** in a few minutes. |
+| "No one tagged Onboarding Team has an email on file" | Link those leaders' accounts (**More > Accounts**) or add an email on their roster entry. |
+| Ready, but no daily email | The daily email is sent only when at least one prospect is stalled. **Recent scheduled runs** says "No one is stalled" on those days. |
+
 **Updating the Gmail app password later** (for example if Google revokes it or you change your Google password): create a new one at myaccount.google.com/apppasswords, then in Supabase **Edge Functions > Secrets** edit `GMAIL_APP_PASSWORD` and paste the new one. Delete the old one on the Google page. Nothing else changes.
 
 ## Everyday admin tasks
@@ -67,14 +81,15 @@ Sign in with your admin email. Admins see extra buttons that other leaders do no
 
 | Task | How |
 | --- | --- |
-| **Create an account for a leader** | **More** > Accounts > type their email > **Create account**. A temporary password is shown once; pass it on by text or in person. They choose their own password the first time they sign in. |
+| **Create an account for a leader** | **More** > Accounts > type their email, pick them under **Who is this on the roster?** > **Create account**. A temporary password is shown once; pass it on by text or in person. They choose their own password the first time they sign in. |
+| **Link an account to the roster** | **More** > Accounts. Each account without a roster entry shows **Not linked** and a list with likely matches first; pick the person and tap **Link**. This puts the sign-in email on their roster entry (and removes it from any other entry). **Unlink** undoes it. |
 | **Reset a forgotten password** | **More** > Accounts > **Reset password** next to their email. You get a new temporary password to pass on. Nobody, including admins, can see a leader's actual password. |
 | **Add an admin** | **More** > Accounts > **Make admin** next to their email (or tick "Admin" when creating the account). Admins can also be set in Supabase: Table Editor > `allowed_emails` > set `is_admin` to true. |
 | **Remove someone's access** | **More** > Accounts > **Remove**. Their account is deleted. |
 | **Add a leader** | **Roster** > **Add leader** (or **More** > **Add leader**). |
 | **Update phone or email** | **Roster** > **Edit** next to the person > fill in Phone / Email > **Save**. |
 | **Move a leader or change team lead** | Same Edit form: change Assignment or tick "Team lead". |
-| **Let a team lead edit availability** | Tick "Team lead" on their roster entry **and** put their sign-in email in the Email box. That is how the app knows which leader is signed in. |
+| **Let a team lead edit availability** | Tick "Team lead" on their roster entry, create their account, and link it (above). The yellow box under **More > Accounts** lists every team lead who can't edit yet and why. |
 | **Tag Onboarding Team members** | **Roster** > **Edit** next to the person > Tags > tick **Onboarding Team** > **Save**. They need an email on their roster entry to get the daily reminder. **Onboarding > Onboarding settings** lists who is tagged and who is missing an email. |
 | **Edit stall thresholds** | **Onboarding** > Onboarding settings > change the days for each stage (2 to 5) > **Save days**. |
 | **Change semester start dates** | **More** > Semester start dates. Team leads see a "review availability" reminder for about a month after each date. |

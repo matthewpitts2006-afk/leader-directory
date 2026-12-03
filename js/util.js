@@ -98,6 +98,35 @@ export const localDay = (ts) => {
 export const dayDiff = (fromIso, toIsoDay) => Math.round((toDate(toIsoDay) - toDate(fromIso)) / 86400000);
 export const daysSince = (ts) => (ts ? Math.max(0, dayDiff(localDay(ts), todayIso())) : 0);
 
+// ---- linking sign-in accounts to roster entries
+// Emails are compared trimmed and lowercased everywhere.
+export const normEmail = (e) => String(e ?? '').trim().toLowerCase();
+export const sameEmail = (a, b) => !!normEmail(a) && normEmail(a) === normEmail(b);
+// The roster entry whose email is this sign-in, if any.
+export const rosterFor = (email, leaders) => leaders.find((l) => sameEmail(l.email, email)) || null;
+
+// Roster entries that look like this email's owner, best first. Compares the
+// part before "@" (e.g. "matthewpitts2006") with first and last names.
+export function suggestLeaders(email, leaders, limit = 3) {
+  const local = normEmail(email).split('@')[0].replace(/[^a-z]/g, '');
+  if (local.length < 3) return [];
+  const clean = (v) => String(v ?? '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z]/g, '');
+  const scored = leaders.map((l) => {
+    const first = clean(l.first);
+    const last = clean(l.last);
+    let score = 0;
+    if (first && last && (local.includes(first + last) || local.includes(last + first))) score = 100;
+    else {
+      if (last.length >= 3 && local.includes(last)) score += 50;
+      if (first.length >= 3 && local.includes(first)) score += 30;
+      if (first && last && local.startsWith(first[0] + last)) score += 45;
+      if (first && last && local.startsWith(first + last[0])) score += 35;
+    }
+    return { l, score };
+  }).filter((x) => x.score >= 30);
+  return scored.sort((a, b) => b.score - a.score || a.l.name.localeCompare(b.l.name)).slice(0, limit).map((x) => x.l);
+}
+
 export function weeklyDates(start, until) {
   const out = [];
   for (let d = start; d <= until && out.length < 200; d = addDays(d, 7)) out.push(d);
