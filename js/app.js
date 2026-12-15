@@ -198,7 +198,7 @@ async function boot() {
 const TABLE_KEY = {
   leaders: 'leaders', school_events: 'events', visits: 'visits', allowed_emails: 'allowed',
   availability: 'availability', availability_status: 'availStatus', event_names: 'eventNames',
-  prospects: 'prospects', prospect_notes: 'notes', prospect_history: 'history', access_requests: 'requests',
+  prospects: 'prospects', prospect_notes: 'notes', prospect_history: 'history', access_requests: 'requests', calendar_feeds: 'feeds',
 };
 // Tables only admins can read.
 const ADMIN_TABLES = ['allowed_emails', 'access_requests'];
@@ -714,6 +714,7 @@ function renderCalendar() {
       <button class="btn small" data-action="f-toggle" aria-expanded="${c.filtersOpen}">Filters${n ? ` (${n})` : ''}</button>
     </div>
     ${c.filtersOpen ? filterPanel() : scopeNote()}
+    ${(S.feeds || []).length ? '' : '<p class="small"><a href="#/more">Put these events in your phone\'s calendar</a></p>'}
     ${c.view === 'list'
       ? pastList(items) + upcomingList(items)
       : `<div class="month-wrap"><div class="month card">${monthGrid(items)}</div>${dayPanel(items)}</div>`}`;
@@ -1206,12 +1207,41 @@ function requestsSection() {
       : '<p class="faint small">No one is waiting. New leaders can tap <strong>Request access</strong> on the sign-in page.</p>'}`;
 }
 
+// ---- personal calendar subscription
+
+function feedCard() {
+  const feed = (S.feeds || [])[0];
+  const scope = mySchools().length ? `your school${mySchools().length > 1 ? 's' : ''} (${esc(mySchools().join(', '))})` : 'all schools';
+  const head = `
+    <h3>Your calendar on your phone</h3>
+    <p class="muted small">Subscribe once and school events for ${scope}, plus events you're scheduled for, show up in your phone's calendar app. It updates by itself every few hours.</p>`;
+  if (!feed) return `<section class="card" id="feed">${head}<button class="btn primary" data-action="feed-make">Make my calendar link</button></section>`;
+  const https = db.functionUrl('calendar-feed');
+  if (!https) {
+    return `<section class="card" id="feed">${head}<p class="note warn">Demo mode: the link only works on the real site.</p>
+      <button class="btn" data-action="feed-reset">Turn off this link</button></section>`;
+  }
+  const link = `${https}?token=${feed.token}`;
+  const webcal = link.replace(/^https:/, 'webcal:');
+  return `
+    <section class="card" id="feed">${head}
+      <div class="stack">
+        <a class="btn primary" href="${esc(webcal)}">Add to iPhone or Mac Calendar</a>
+        <a class="btn" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}">Add to Google Calendar</a>
+        <button class="btn" data-action="feed-copy" data-v="${esc(link)}">Copy link (Outlook and others)</button>
+      </div>
+      <p class="faint small">Anyone with this link can see these events, so don't share it. If it gets out, make a new one and the old one stops working.</p>
+      <p><button class="link" data-action="feed-new">Make a new link</button> · <button class="link" data-action="feed-reset">Turn off</button></p>
+    </section>`;
+}
+
 function renderMore() {
   const starts = S.settings.semester_starts || DEFAULT_SEMESTER_STARTS;
   const md = '(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])';
   view.innerHTML = `
     <div class="page-head"><h2>More</h2></div>
     ${db.mode === 'demo' ? '<p class="note warn">Demo mode: this copy is running on this computer only and saves to this browser. Nothing here reaches the real database.</p>' : ''}
+    ${feedCard()}
     <section class="card">
       <h3>Team availability</h3>
       <p class="muted small">Weekly time blocks for each leader, kept up to date by team leads.</p>
@@ -1413,6 +1443,27 @@ const actions = {
     await reload('allowed_emails');
   },
   'show-request': () => showWelcome('request'),
+  'feed-make': async () => {
+    await db.insert('calendar_feeds', [{ email: normEmail(S.email) }]);
+    await reload('calendar_feeds');
+    toast('Your calendar link is ready');
+  },
+  'feed-new': async () => {
+    if (!confirm('Make a new calendar link? The old one stops working, so you will need to subscribe again on your phone.')) return;
+    await db.remove('calendar_feeds', { email: normEmail(S.email) });
+    await db.insert('calendar_feeds', [{ email: normEmail(S.email) }]);
+    await reload('calendar_feeds');
+    toast('New link ready. Subscribe again with the buttons above.');
+  },
+  'feed-reset': async () => {
+    if (!confirm('Turn off your calendar link? Your phone will stop getting updates.')) return;
+    await db.remove('calendar_feeds', { email: normEmail(S.email) });
+    await reload('calendar_feeds');
+    toast('Calendar link turned off');
+  },
+  'feed-copy': async (el) => {
+    try { await navigator.clipboard.writeText(el.dataset.v); toast('Link copied'); } catch { prompt('Copy this link:', el.dataset.v); }
+  },
   'show-signin': () => showWelcome('signin'),
   'approve-request': async (el) => {
     const r = pendingRequests().find((x) => x.id === el.dataset.id);
