@@ -15,7 +15,7 @@ export const mode = forceDemo ? 'demo' : configured ? 'supabase' : isLocal ? 'de
 const PRIMARY_KEY = { calendar_feeds: 'token', allowed_emails: 'email', app_settings: 'key', event_names: 'name', availability_status: 'leader_id' };
 const TABLES = [
   'allowed_emails', 'leaders', 'school_events', 'visits', 'availability', 'availability_status',
-  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests', 'calendar_feeds',
+  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests', 'calendar_feeds', 'import_runs',
 ];
 let sb = null;
 let demo = null;
@@ -156,6 +156,9 @@ function demoFunction(name, body) {
       return { configured: false, sender: null, message: 'Demo mode: email is never sent from this computer. On the real site this shows whether the Gmail secrets are set up.' };
     }
     return { sent: 0, message: 'Demo mode: no email is sent from this computer.' };
+  }
+  if (name === 'school-import') {
+    return { ok: true, found: 0, added: 0, updated: 0, removed: 0, problems: [], message: 'Demo mode: the school websites are only read on the real site.' };
   }
   throw new Error(`Unknown function ${name}`);
 }
