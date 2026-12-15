@@ -37,6 +37,8 @@ const S = {
     view: desktop() ? 'month' : 'list',
     month: null,
     day: null,
+    stripStart: null, // Sunday that starts the two-week strip on Upcoming
+    stripDay: null,   // day picked in the strip, shown under it
     limit: 40,
     filtersOpen: false,
     filters: { schools: new Set(), cats: new Set(), homeOnly: false, tod: 'any' },
@@ -712,8 +714,7 @@ function monthGrid(items) {
     ${monthCats.size ? `<div class="legend cats">${CATEGORIES.filter((c) => monthCats.has(c)).map((c) => `<span><i class="dot c-${CAT_CLASS[c] || 'cal'}"></i>${esc(c)}</span>`).join('')}</div>` : ''}`;
 }
 
-function dayPanel(items) {
-  const d = S.cal.day;
+function dayPanel(items, d = S.cal.day) {
   if (!d) return `<aside class="day-panel card"><p class="muted">${desktop() ? 'Pick' : 'Tap'} a day to see what is happening.</p></aside>`;
   const st = dayStatus(d, shadeSchools());
   const dayItems = items.filter((i) => i.date <= d && i.end >= d);
@@ -724,6 +725,46 @@ function dayPanel(items) {
       ${dayItems.map((i) => itemCard(i)).join('') || '<p class="muted">Nothing on this day.</p>'}
       <button class="btn btn-outline-secondary w-100 block" data-action="new-visit" data-date="${d}">Schedule an event this day</button>
     </aside>`;
+}
+
+// Two weeks in one panel at the top of Upcoming: weekday, number and up to three category dots
+// per day. Tapping a day opens the same day panel the Month view uses, right under the strip.
+function twoWeekStrip(items) {
+  const today = todayIso();
+  const thisSunday = addDays(today, -toDate(today).getUTCDay());
+  const start = S.cal.stripStart || thisSunday;
+  const end = addDays(start, 13);
+  const schools = shadeSchools();
+  const days = [];
+  for (let i = 0; i < 14; i++) {
+    const d = addDays(start, i);
+    days.push({ d, st: dayStatus(d, schools), list: items.filter((it) => it.date <= d && it.end >= d) });
+  }
+  const most = Math.max(...days.map((x) => x.list.length));
+  const cells = days.map(({ d, st, list }) => {
+    const label = `${fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' })}, ${list.length} item${list.length === 1 ? '' : 's'}${st.label ? `, ${st.label}` : ''}`;
+    const cls = ['sday', st.cls, d === today ? 'today' : '', d < today ? 'past' : '', d === S.cal.stripDay ? 'sel' : ''].filter(Boolean).join(' ');
+    return `
+      <button class="${cls}" data-action="strip-day" data-date="${d}" aria-pressed="${d === S.cal.stripDay}" aria-label="${esc(label)}">
+        <span class="sdow">${fmtDate(d, { weekday: 'short' })}</span>
+        <span class="snum">${Number(d.slice(8))}</span>
+        <span class="sdots">${list.slice(0, 3).map((it) => `<i class="dot c-${CAT_CLASS[it.category] || 'cal'}"></i>`).join('')}</span>
+        ${list.length ? `<span class="sbar" style="--w:${Math.round((list.length / most) * 70)}"></span>` : ''}
+      </button>`;
+  }).join('');
+  return `
+    <section class="strip card" aria-label="Two weeks">
+      <div class="strip-head">
+        <h3>${fmtDate(start, { month: 'short', day: 'numeric' })} to ${fmtDate(end, { month: 'short', day: 'numeric' })}</h3>
+        <span class="hrow">
+          <button class="btn btn-outline-secondary btn-sm" data-action="strip-move" data-v="-14" aria-label="Previous two weeks">&lsaquo;</button>
+          ${start === thisSunday ? '' : '<button class="btn btn-outline-secondary btn-sm" data-action="strip-move" data-v="0">Today</button>'}
+          <button class="btn btn-outline-secondary btn-sm" data-action="strip-move" data-v="14" aria-label="Next two weeks">&rsaquo;</button>
+        </span>
+      </div>
+      <div class="strip-days">${cells}</div>
+    </section>
+    ${S.cal.stripDay ? dayPanel(items, S.cal.stripDay) : ''}`;
 }
 
 const TIP_KEY = 'leader-directory-hide-feed-tip';
@@ -757,7 +798,7 @@ function renderCalendar() {
     ${c.filtersOpen ? filterPanel() : scopeNote()}
     ${(S.feeds || []).length || tipHidden() ? '' : '<p class="small tip"><a href="#/more">Put these events in your phone\'s calendar</a> <button class="link" data-action="hide-feed-tip" aria-label="Hide this tip">&times;</button></p>'}
     ${c.view === 'list'
-      ? pastList(items) + upcomingList(items)
+      ? twoWeekStrip(items) + pastList(items) + upcomingList(items)
       : `<div class="month-wrap"><div class="month card">${monthGrid(items)}</div>${dayPanel(items)}</div>`}`;
 }
 
@@ -1487,6 +1528,18 @@ const actions = {
   },
 
   'cal-view': (el) => { S.cal.view = el.dataset.v; renderCalendar(); },
+  'strip-day': (el) => {
+    S.cal.stripDay = S.cal.stripDay === el.dataset.date ? null : el.dataset.date;
+    renderCalendar();
+    if (S.cal.stripDay) $('.day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  },
+  'strip-move': (el) => {
+    const n = Number(el.dataset.v);
+    const today = todayIso();
+    S.cal.stripStart = n ? addDays(S.cal.stripStart || addDays(today, -toDate(today).getUTCDay()), n) : null;
+    S.cal.stripDay = null;
+    renderCalendar();
+  },
   'f-toggle': () => { S.cal.filtersOpen = !S.cal.filtersOpen; renderCalendar(); },
   'f-school': (el) => { toggle(S.cal.filters.schools, el.dataset.v); renderCalendar(); },
   'f-cat': (el) => { toggle(S.cal.filters.cats, el.dataset.v); renderCalendar(); },

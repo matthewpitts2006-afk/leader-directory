@@ -264,6 +264,35 @@ input:disabled { opacity: 0.5; }
 .off-some { background: var(--off-some); }
 .short { background: var(--short); }
 
+/* ---------- two-week strip (top of Upcoming) */
+.strip { padding-bottom: 10px; }
+.strip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.strip-head h3 { margin: 0; font-size: 1.05rem; }
+.strip-head .hrow { flex-wrap: nowrap; }
+.strip-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px 2px; }
+.sday {
+  font: inherit; color: var(--text); background: transparent; border: 0; border-radius: 10px; cursor: pointer;
+  display: grid; justify-items: center; align-content: start; gap: 2px; min-height: 64px; padding: 6px 0 5px;
+}
+.sday:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.sday.off { background: var(--off); }
+.sday.off-some { background: repeating-linear-gradient(135deg, var(--off) 0 6px, transparent 6px 12px); }
+.sday.short { background: var(--short); }
+.sday.today:not(.off):not(.off-some):not(.short) { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.sday.today .snum { background: var(--accent); color: var(--card); border-radius: 999px; padding: 0 7px; }
+.sday.sel { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sday.past .sdow, .sday.past .snum { opacity: 0.55; }
+.sdow { font-size: 0.72rem; font-weight: 700; color: var(--muted); }
+.snum { font-size: 1.1rem; font-weight: 700; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.sdots { display: flex; gap: 3px; min-height: 8px; }
+.sdots .dot { width: 7px; height: 7px; margin: 0; }
+.sbar { display: none; }
+@media (min-width: 860px) {
+  .strip-days { gap: 4px; }
+  .sday { min-height: 78px; padding-bottom: 8px; position: relative; }
+  .sbar { display: block; position: absolute; left: 50%; bottom: 4px; transform: translateX(-50%); width: calc(var(--w) * 1%); height: 3px; border-radius: 2px; background: var(--muted); opacity: 0.6; }
+}
+
 /* ---------- filters */
 .filters { display: grid; gap: 12px; }
 .f-label { display: flex; align-items: center; justify-content: space-between; font-size: 0.88rem; font-weight: 600; color: var(--muted); margin-bottom: 6px; }
@@ -393,3 +422,4 @@ h1, h2, h3, h4 { font-weight: 700; color: var(--text); }
 .alert.note { margin-bottom: 12px; }
 .card .alert.note:last-child { margin-bottom: 0; }
 .dialog-title, dialog h3 { margin-bottom: 4px; }
+.strip + .day-panel { position: static; margin-bottom: 14px; }
