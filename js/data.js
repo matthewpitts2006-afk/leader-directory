@@ -39,10 +39,14 @@ const saveDemo = () => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(dem
 
 async function buildDemo() {
   const get = (file) => fetch(file).then((r) => (r.ok ? r.json() : [])).catch(() => []);
-  const [leaders, events, pipeline, holding] = await Promise.all([
+  let [leaders, events, pipeline, holding] = await Promise.all([
     get('Data/leaders.json'), get('Data/school_events_jan-may_2027.json'),
     get('Data/prospects_pipeline.json'), get('Data/prospects_holding_list.json'),
   ]);
+  // No private Data/ folder on this computer: use made-up people instead.
+  const madeUp = !leaders.length;
+  const fake = madeUp ? await import('./demo-data.js') : null;
+  if (madeUp) ({ demoLeaders: leaders, demoEvents: events, demoPipeline: pipeline, demoHolding: holding } = fake);
   const now = new Date().toISOString();
   const d = Object.fromEntries(TABLES.map((t) => [t, []]));
   d.allowed_emails = [{ email: DEMO_USER, is_admin: true, note: 'Demo', must_change_password: false }];
@@ -72,6 +76,13 @@ async function buildDemo() {
   pipeline.forEach((p) => add(p, {}, p.notes));
   holding.forEach((p) => add(p, { status: 'holding', holding_list: p.list, reason: p.reason },
     `Moved to the holding list from the spreadsheet tab "${p.source_tab}". Reason: ${p.reason}`));
+  if (madeUp) {
+    const idOf = (name) => d.leaders.find((l) => l.name === name)?.id;
+    d.visits = fake.demoVisits.map(({ leaders: names, ...v }) => ({
+      id: crypto.randomUUID(), series_id: null, notes: null, end_time: null, custom_name: null, status: 'scheduled',
+      attended_ids: [], created_by: DEMO_USER, created_at: now, ...v, leader_ids: names.map(idOf).filter(Boolean),
+    }));
+  }
   return d;
 }
 

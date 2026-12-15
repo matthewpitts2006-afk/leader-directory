@@ -141,7 +141,8 @@ main {
   main { padding: 24px 24px 48px; }
 }
 
-.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
+.page-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; margin: 4px 0 12px; }
+.page-head .row { flex-wrap: nowrap; }
 .section-title { margin: 18px 0 8px; color: var(--muted); font-size: 0.9rem; text-transform: uppercase; letter-spacing: 0.04em; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 14px; }
 .count { color: var(--faint); font-weight: 500; font-size: 0.85em; }
