@@ -129,12 +129,15 @@ Deno.serve(async (req) => {
   const lastM = months.at(-1)!;
   const windowEnd = new Date(Date.UTC(lastM[0], lastM[1], 0)).toISOString().slice(0, 10);
 
-  // Read every school calendar. One event can show on several school pages; merge them.
+  // Read every school calendar one page at a time, with a pause between pages, so the
+  // import is light on the school websites. One event can show on several school pages;
+  // merge them.
   const problems: string[] = [];
   const merged = new Map<string, { key: string; dates: Set<string>; title: string; start: string | null; location: string | null; cal: string | null; schools: Set<string>; link: string }>();
-  await Promise.all(SOURCES.flatMap((src) => months.map(async ([y, m]) => {
+  for (const src of SOURCES) for (const [y, m] of months) {
+    await new Promise((r) => setTimeout(r, 1500));
     let found: Found[];
-    try { found = await fetchMonth(src, y, m); } catch (e) { problems.push(String((e as Error).message || e)); return; }
+    try { found = await fetchMonth(src, y, m); } catch (e) { problems.push(String((e as Error).message || e)); continue; }
     for (const f of found) {
       if (src.daysOffOnly && category(f.title, f.cal) === "School Calendar") continue;
       const key = `${src.group}:${f.occ}`;
@@ -144,7 +147,7 @@ Deno.serve(async (req) => {
       if (src.schools.length === 1) cur.link = src.link;
       merged.set(key, cur);
     }
-  })));
+  }
 
   // Events people already added by hand win: skip a school when a hand-added event on the
   // same day has the same title, or both are days off.
