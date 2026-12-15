@@ -34,6 +34,9 @@ A small phone-friendly website for our leaders: the roster, school calendars and
 ### 4c. Update 4 database changes (team leads add school events)
 **SQL Editor**: paste all of `supabase/migration_004.sql` and press **Run**. It lets linked team leads add, edit and delete school events at their own schools, and records who added each event.
 
+### 4d. Update 5 database changes (phone calendar links)
+**SQL Editor**: paste all of `supabase/migration_005.sql` and press **Run**. Then deploy the `calendar-feed` function (step 5).
+
 ### 5. Server functions (accounts and emails)
 Two small Supabase Edge Functions do the jobs the website is not allowed to do itself:
 
@@ -41,6 +44,7 @@ Two small Supabase Edge Functions do the jobs the website is not allowed to do i
 | --- | --- | --- |
 | `admin-users` | Creates accounts, resets passwords, removes accounts. Admins only. | `supabase/functions/admin-users/index.ts` |
 | `onboarding-email` | Sends the weekly stall reminder and the weekly CSV export, both on Monday mornings. | `supabase/functions/onboarding-email/index.ts` |
+| `calendar-feed` | Serves each leader's private calendar subscription link. | `supabase/functions/calendar-feed/index.ts` |
 
 In Supabase: **Edge Functions > Deploy a new function > Via Editor**. Use the exact name from the table, paste the file's contents, and deploy. For each function, open its **Details** and turn **Verify JWT** off (each function checks who is calling by itself).
 
@@ -91,6 +95,7 @@ Sign in with your admin email. Admins see extra buttons that other leaders do no
 | **Link an account to the roster** | **More** > Accounts. Each account without a roster entry shows **Not linked** and a list with likely matches first; pick the person and tap **Link**. This puts the sign-in email on their roster entry (and removes it from any other entry). **Unlink** undoes it. |
 | **Approve a new leader** | New leaders tap **Request access** on the sign-in page. A number appears on the **More** tab. **More** > Access requests > check "Who is this on the roster?" > **Approve**. Text them the temporary password that appears. **Decline** removes the request without telling them. |
 | **Let team leads add school events** | Nothing extra: any team lead whose account is linked to their roster entry sees **Add school event** on the Calendar, for their own school only (High School Team: the four high schools; All Schools: any). The event's edit form shows who added it. |
+| **Put the calendar on a phone** | Each leader: **More** > Your calendar on your phone > **Make my calendar link** > **Add to iPhone or Mac Calendar** or **Add to Google Calendar**. It shows school events at their own schools and events they're scheduled for, and updates every few hours. **Make a new link** stops the old one; removing someone's account stops theirs. |
 | **Reset a forgotten password** | **More** > Accounts > **Reset password** next to their email. You get a new temporary password to pass on. Nobody, including admins, can see a leader's actual password. |
 | **Add an admin** | **More** > Accounts > **Make admin** next to their email (or tick "Admin" when creating the account). Admins can also be set in Supabase: Table Editor > `allowed_emails` > set `is_admin` to true. |
 | **Remove someone's access** | **More** > Accounts > **Remove**. Their account is deleted. |
@@ -134,7 +139,7 @@ Run `python3 -m http.server 8000` in this folder and open `http://localhost:8000
 ## Files
 - `index.html`, `css/`, `js/`: the site
 - `config.js`: the two Supabase settings
-- `supabase/schema.sql`, `supabase/migration_002.sql`, `supabase/migration_003.sql`, `supabase/migration_004.sql`: tables and security rules
+- `supabase/schema.sql`, `supabase/migration_002.sql`, `supabase/migration_003.sql`, `supabase/migration_004.sql`, `supabase/migration_005.sql`: tables and security rules
 - `supabase/functions/`: the two server functions
 - `supabase/cron.sql`: the email schedule
 - `tools/make_seed.py`, `tools/make_seed_update2.py`: rebuild the seed files from `Data/`

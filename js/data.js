@@ -12,10 +12,10 @@ const forceDemo = isLocal && new URLSearchParams(location.search).has('demo');
 
 export const mode = forceDemo ? 'demo' : configured ? 'supabase' : isLocal ? 'demo' : 'unconfigured';
 
-const PRIMARY_KEY = { allowed_emails: 'email', app_settings: 'key', event_names: 'name', availability_status: 'leader_id' };
+const PRIMARY_KEY = { calendar_feeds: 'token', allowed_emails: 'email', app_settings: 'key', event_names: 'name', availability_status: 'leader_id' };
 const TABLES = [
   'allowed_emails', 'leaders', 'school_events', 'visits', 'availability', 'availability_status',
-  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests',
+  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests', 'calendar_feeds',
 ];
 let sb = null;
 let demo = null;
@@ -105,6 +105,9 @@ export async function signOut() {
   if (mode === 'demo') { localStorage.removeItem(DEMO_KEY); location.reload(); return; }
   await sb.auth.signOut();
 }
+
+// The public address of a server function, for links such as the calendar feed.
+export const functionUrl = (name) => (mode === 'supabase' ? `${url.replace(/\/+$/, '')}/functions/v1/${name}` : null);
 
 // ---- server functions (Supabase Edge Functions) and database functions
 export async function callFunction(name, body) {
@@ -199,7 +202,7 @@ export async function list(table) {
 export async function insert(table, rows) {
   if (mode === 'demo') {
     demo[table] ||= [];
-    const added = rows.map((r) => ({ id: crypto.randomUUID(), ...r }));
+    const added = rows.map((r) => ({ id: crypto.randomUUID(), ...(table === 'calendar_feeds' ? { token: crypto.randomUUID() } : {}), ...r }));
     demo[table].push(...added);
     saveDemo();
     return structuredClone(added);
