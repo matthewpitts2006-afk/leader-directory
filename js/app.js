@@ -212,10 +212,10 @@ async function boot() {
 const TABLE_KEY = {
   leaders: 'leaders', school_events: 'events', visits: 'visits', allowed_emails: 'allowed',
   availability: 'availability', availability_status: 'availStatus', event_names: 'eventNames',
-  prospects: 'prospects', prospect_notes: 'notes', prospect_history: 'history', access_requests: 'requests', calendar_feeds: 'feeds',
+  prospects: 'prospects', prospect_notes: 'notes', prospect_history: 'history', access_requests: 'requests', calendar_feeds: 'feeds', import_runs: 'imports',
 };
 // Tables only admins can read.
-const ADMIN_TABLES = ['allowed_emails', 'access_requests'];
+const ADMIN_TABLES = ['allowed_emails', 'access_requests', 'import_runs'];
 async function fetchTable(table) {
   if (table === 'app_settings') {
     S.settings = Object.fromEntries((await db.list('app_settings')).map((r) => [r.key, r.value]));
@@ -228,7 +228,7 @@ async function fetchTable(table) {
 async function loadAll() {
   // Admins also need the account list, to show who is linked to which roster entry.
   const tables = [...Object.keys(TABLE_KEY).filter((t) => !ADMIN_TABLES.includes(t) || S.isAdmin), 'app_settings'];
-  await Promise.all(tables.map((t) => (t === 'access_requests' ? fetchTable(t).catch(() => { S.requests = []; }) : fetchTable(t))));
+  await Promise.all(tables.map((t) => (t === 'access_requests' || t === 'import_runs' ? fetchTable(t).catch(() => { S[TABLE_KEY[t]] = []; }) : fetchTable(t))));
   updateBadges();
 }
 async function reload(...tables) {
@@ -1239,6 +1239,26 @@ function requestsSection() {
       : '<p class="faint small">No one is waiting. New leaders can tap <strong>Request access</strong> on the sign-in page.</p>'}`;
 }
 
+// ---- school website import (admins)
+
+function importSection() {
+  const runs = [...(S.imports || [])].sort((a, b) => String(b.started_at).localeCompare(String(a.started_at)));
+  const last = runs[0];
+  const count = (S.events || []).filter((e) => e.source_key).length;
+  const when = (t) => new Date(t).toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  let status = '<p class="faint small">It hasn\'t run yet.</p>';
+  if (last) {
+    const result = !last.finished_at ? 'still running or stopped early'
+      : `found ${last.found} events: ${last.added} new, ${last.updated} changed, ${last.removed} removed`;
+    status = `<p class="small">Last run ${esc(when(last.started_at))}: ${esc(result)}.</p>
+      ${last.problems ? `<p class="note warn small">Some pages couldn't be read, so nothing was removed this time:<br>${esc(last.problems).replace(/\n/g, '<br>')}</p>` : ''}`;
+  }
+  return `
+    <h4>School website events <span class="count">${count}</span></h4>
+    <p class="muted small">Every Monday morning a scheduled Claude task reads the calendars on the nine school websites and copies their events in, for this month and the next three. It adds new ones, updates ones a school changed, and removes ones a school took down. Events people add by hand are never touched.</p>
+    ${status}`;
+}
+
 // ---- personal calendar subscription
 
 function feedCard() {
@@ -1289,6 +1309,7 @@ function renderMore() {
         <p class="muted small">To change a leader or their tags, tap Edit next to their name on the Roster. To change a school event, open it on the Calendar and tap Edit.</p>
 
         ${requestsSection()}
+        ${importSection()}
         <h4>Accounts <span class="count">${S.allowed.length}</span></h4>
         <p class="muted small">Only these emails can sign in. Creating an account shows you a temporary password once, for you to pass on. The leader chooses their own password the first time they sign in.</p>
         <p class="muted small">Link each account to its roster entry. That is how the app knows who is signed in: a team lead can edit their team's availability only once their account is linked.</p>

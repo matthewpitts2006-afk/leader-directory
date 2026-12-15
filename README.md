@@ -37,14 +37,18 @@ A small phone-friendly website for our leaders: the roster, school calendars and
 ### 4d. Update 5 database changes (phone calendar links)
 **SQL Editor**: paste all of `supabase/migration_005.sql` and press **Run**. Then deploy the `calendar-feed` function (step 5).
 
+### 4e. Update 6 database changes (school website import)
+**SQL Editor**: paste all of `supabase/migration_006.sql` and press **Run**. Then paste all of `supabase/migration_007.sql` and press **Run**, and deploy the `school-import` function (step 5). The weekly schedule is a Claude task, not part of `cron.sql` (see School website events below).
+
 ### 5. Server functions (accounts and emails)
-Two small Supabase Edge Functions do the jobs the website is not allowed to do itself:
+Small Supabase Edge Functions do the jobs the website is not allowed to do itself:
 
 | Function | What it does | Code |
 | --- | --- | --- |
 | `admin-users` | Creates accounts, resets passwords, removes accounts. Admins only. | `supabase/functions/admin-users/index.ts` |
 | `onboarding-email` | Sends the weekly stall reminder and the weekly CSV export, both on Monday mornings. | `supabase/functions/onboarding-email/index.ts` |
 | `calendar-feed` | Serves each leader's private calendar subscription link. | `supabase/functions/calendar-feed/index.ts` |
+| `school-import` | Turns the weekly school calendar readings into school events. | `supabase/functions/school-import/index.ts` |
 
 In Supabase: **Edge Functions > Deploy a new function > Via Editor**. Use the exact name from the table, paste the file's contents, and deploy. For each function, open its **Details** and turn **Verify JWT** off (each function checks who is calling by itself).
 
@@ -139,7 +143,25 @@ Run `python3 -m http.server 8000` in this folder and open `http://localhost:8000
 ## Files
 - `index.html`, `css/`, `js/`: the site
 - `config.js`: the two Supabase settings
-- `supabase/schema.sql`, `supabase/migration_002.sql`, `supabase/migration_003.sql`, `supabase/migration_004.sql`, `supabase/migration_005.sql`: tables and security rules
+- `supabase/schema.sql`, `supabase/migration_002.sql`, `supabase/migration_003.sql`, `supabase/migration_004.sql`, `supabase/migration_005.sql`, `supabase/migration_006.sql`, `supabase/migration_007.sql`: tables and security rules
 - `supabase/functions/`: the two server functions
 - `supabase/cron.sql`: the email schedule
+- `tools/read-school-calendars.js`: reads the school website calendars for the weekly import
 - `tools/make_seed.py`, `tools/make_seed_update2.py`: rebuild the seed files from `Data/`
+
+## School website events
+
+The school websites refuse requests from servers, so the app can't read them by itself. Instead, a scheduled Claude task runs every Monday morning in the admin's Claude app:
+
+1. It reads the import token from the `school_import_secret` table (the token is never written in code or chat).
+2. It runs `tools/read-school-calendars.js` in the Claude app's built-in browser, which reads the calendar pages of the nine schools (Tuscaloosa City and Tuscaloosa County, both on Finalsite) for this month and the next three, the same way a person would view them.
+3. The script sends what it read, with the token, to the `school-import` function, which saves the readings in `school_import_pages` and turns them into school events.
+
+City school pages include their district's events. For the county, each school's own calendar is read, plus the district calendar's holidays and days students are out.
+
+- The admin's computer must be on, with the Claude app open, on Monday morning. If it isn't, that week is skipped and the events stay as they were.
+- Imported events are marked with where they came from. A later import updates them when a school changes them and removes them when a school takes them down. If any page couldn't be read that week, nothing is removed.
+- Events added by hand are never changed or removed. If a hand-added event already covers the same day and school (same title, or both are No School days), the website copy is skipped.
+- Edits made in the app to an imported event are replaced by the next import. To keep a change, add the event by hand instead.
+- Admins see the last run under **More > Admin > School website events**.
+- If a school redesigns its website, the import may stop finding that school's events. The page addresses are listed in `tools/read-school-calendars.js` and `supabase/functions/school-import/index.ts`.

@@ -15,7 +15,7 @@ export const mode = forceDemo ? 'demo' : configured ? 'supabase' : isLocal ? 'de
 const PRIMARY_KEY = { calendar_feeds: 'token', allowed_emails: 'email', app_settings: 'key', event_names: 'name', availability_status: 'leader_id' };
 const TABLES = [
   'allowed_emails', 'leaders', 'school_events', 'visits', 'availability', 'availability_status',
-  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests', 'calendar_feeds',
+  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests', 'calendar_feeds', 'import_runs',
 ];
 let sb = null;
 let demo = null;
