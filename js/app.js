@@ -152,6 +152,7 @@ async function handleUser(email) {
   if (email === S.email && email) return;
   S.email = email;
   S.allowed = [];
+  S.cal.prefsLoaded = false;
   S.isAdmin = false;
   if (!email) return showWelcome('signin');
   showWelcome('loading');
@@ -488,7 +489,8 @@ async function saveLeader(form) {
 
 function passes(it) {
   const f = S.cal.filters;
-  if (f.schools.size && !it.schools.some((s) => f.schools.has(s))) return false;
+  // A school filter still shows events at the leader's own group (e.g. High School Team).
+  if (f.schools.size && !it.schools.some((s) => f.schools.has(s) || (S.me && s === S.me.assignment))) return false;
   if (f.cats.size && !f.cats.has(it.category)) return false;
   if (f.homeOnly && it.category === 'Basketball' && !/\(home\)/i.test(it.location)) return false;
   const evening = it.mins != null && it.mins >= EVENING_START;
@@ -496,6 +498,41 @@ function passes(it) {
   if (f.tod === 'eve' && !evening) return false;
   return true;
 }
+// The schools a leader covers, from their roster assignment. Empty = all schools.
+function mySchools() {
+  const a = S.me?.assignment;
+  if (!a) return [];
+  if (schoolByName(a)) return [a];
+  if (a === 'High School Team') return SCHOOLS.filter((s) => s.level === 'High').map((s) => s.name);
+  return [];
+}
+// Calendar filters are remembered on this device, per sign-in.
+const calKey = () => `leader-directory-cal:${normEmail(S.email)}`;
+function saveCalPrefs() {
+  const f = S.cal.filters;
+  try {
+    localStorage.setItem(calKey(), JSON.stringify({
+      view: S.cal.view, schools: [...f.schools], cats: [...f.cats], homeOnly: f.homeOnly, tod: f.tod,
+    }));
+  } catch { /* private window */ }
+}
+// First visit: start on the leader's own schools. Later visits: what they picked last time.
+function loadCalPrefs() {
+  S.cal.prefsLoaded = true;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(calKey())); } catch { saved = null; }
+  if (saved) {
+    S.cal.view = saved.view === 'month' ? 'month' : 'list';
+    S.cal.filters = {
+      schools: new Set((saved.schools || []).filter((x) => SCHOOL_NAMES.includes(x))),
+      cats: new Set((saved.cats || []).filter((x) => CATEGORIES.includes(x))),
+      homeOnly: !!saved.homeOnly, tod: ['any', 'day', 'eve'].includes(saved.tod) ? saved.tod : 'any',
+    };
+  } else {
+    S.cal.filters.schools = new Set(mySchools());
+  }
+}
+const sameSet = (a, b) => a.size === b.length && b.every((x) => a.has(x));
 const shadeSchools = () => (S.cal.filters.schools.size ? [...S.cal.filters.schools] : SCHOOL_NAMES);
 const filterCount = () => {
   const f = S.cal.filters;
@@ -504,6 +541,18 @@ const filterCount = () => {
 const chip = (action, value, on, label = value) =>
   `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-action="${action}" data-v="${esc(value)}">${esc(label)}</button>`;
 
+// One line under the toolbar saying whose schools are shown, when filters are closed.
+function scopeNote() {
+  const f = S.cal.filters;
+  const mine = mySchools();
+  if (!f.schools.size) {
+    return mine.length ? `<p class="muted small">Showing all schools. <button class="link" data-action="f-mine">Show only my schools</button></p>` : '';
+  }
+  const names = [...f.schools].join(', ');
+  const label = mine.length && sameSet(f.schools, mine) ? `your school${mine.length > 1 ? 's' : ''} (${esc(names)})` : esc(names);
+  return `<p class="muted small">Showing ${label}. <button class="link" data-action="f-all">Show all schools</button></p>`;
+}
+
 function filterPanel() {
   const f = S.cal.filters;
   return `
@@ -511,6 +560,7 @@ function filterPanel() {
       <div class="f-group">
         <div class="f-label">School
           <span class="quick">
+            ${mySchools().length ? '<button class="link" data-action="f-mine">My schools</button>' : ''}
             ${['Middle', 'High', 'City', 'County'].map((q) => `<button class="link" data-action="f-quick" data-v="${q}">${q}</button>`).join('')}
           </span>
         </div>
@@ -630,6 +680,8 @@ function dayPanel(items) {
 
 function renderCalendar() {
   const c = S.cal;
+  if (!c.prefsLoaded) loadCalPrefs();
+  saveCalPrefs();
   if (!c.month) {
     const today = todayIso();
     c.month = (today < '2027-01-01' ? '2027-01-01' : today).slice(0, 7);
@@ -649,7 +701,7 @@ function renderCalendar() {
       </div>
       <button class="btn small" data-action="f-toggle" aria-expanded="${c.filtersOpen}">Filters${n ? ` (${n})` : ''}</button>
     </div>
-    ${c.filtersOpen ? filterPanel() : ''}
+    ${c.filtersOpen ? filterPanel() : scopeNote()}
     ${c.view === 'list'
       ? pastList(items) + upcomingList(items)
       : `<div class="month-wrap"><div class="month card">${monthGrid(items)}</div>${dayPanel(items)}</div>`}`;
@@ -1316,6 +1368,8 @@ const actions = {
     S.cal.filters.schools = new Set(SCHOOLS.filter((s) => s.level === v || s.district === v).map((s) => s.name));
     renderCalendar();
   },
+  'f-mine': () => { S.cal.filters.schools = new Set(mySchools()); renderCalendar(); },
+  'f-all': () => { S.cal.filters.schools = new Set(); renderCalendar(); },
   'f-clear': () => { S.cal.filters = { schools: new Set(), cats: new Set(), homeOnly: false, tod: 'any' }; renderCalendar(); },
   more: () => { S.cal.limit += 40; renderCalendar(); },
   day: (el) => { S.cal.day = el.dataset.date; S.cal.month = el.dataset.date.slice(0, 7); renderCalendar(); if (!desktop()) $('.day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
