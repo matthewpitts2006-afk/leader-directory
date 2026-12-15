@@ -326,27 +326,40 @@ const icsItem = (it) => ({
 
 // ------------------------------------------------------------------ shared pieces of UI
 
-function personRow(l) {
+// One roster row: the name is the strongest thing, with assignment and tags on one quieter line
+// under it. One main action shows (Call, or Email when there's no phone); Text, Email, the
+// number itself and Edit sit behind the "more" button.
+function personRow(l, group = '') {
   const tel = (l.phone || '').replace(/[^\d+]/g, '');
-  const contact = [
-    tel ? `<a class="btn btn-sm btn-outline-primary rounded-pill pill" href="tel:${esc(tel)}">Call</a><a class="btn btn-sm btn-outline-primary rounded-pill pill" href="sms:${esc(tel)}">Text</a>` : '',
-    l.email ? `<a class="btn btn-sm btn-outline-primary rounded-pill pill" href="mailto:${esc(l.email)}">Email</a>` : '',
+  const pill = 'btn btn-sm btn-outline-primary rounded-pill pill';
+  const main = tel ? `<a class="btn btn-sm btn-primary rounded-pill pill" href="tel:${esc(tel)}">Call</a>`
+    : l.email ? `<a class="btn btn-sm btn-primary rounded-pill pill" href="mailto:${esc(l.email)}">Email</a>` : '';
+  const extras = [
+    tel ? `<a class="${pill}" href="sms:${esc(tel)}">Text</a>` : '',
+    tel && l.email ? `<a class="${pill}" href="mailto:${esc(l.email)}">Email</a>` : '',
+    S.isAdmin ? `<button class="${pill}" data-action="edit-leader" data-id="${esc(l.id)}">Edit</button>` : '',
   ].join('');
   const details = [l.phone, l.email].filter(Boolean).map(esc).join(' · ');
+  const line = [l.assignment === group ? '' : l.assignment, l.is_team_lead ? 'Team Lead' : '', ...(l.tags || []), l.church || ''].filter(Boolean).map(esc).join(' · ');
+  const moreId = `pm-${esc(l.id)}`;
   return `
-    <li class="person" data-q="${esc(`${l.name} ${l.church || ''} ${l.assignment}`.toLowerCase())}">
+    <li class="person lr" data-q="${esc(`${l.name} ${l.church || ''} ${l.assignment}`.toLowerCase())}">
       <div class="p-main">
-        <div class="p-name">${esc(l.name)}${l.is_team_lead ? ' <span class="badge rounded-pill text-bg-warning">Team Lead</span>' : ''}${(l.tags || []).map((t) => ` <span class="badge rounded-pill text-primary-emphasis bg-primary-subtle border border-primary-subtle">${esc(t)}</span>`).join('')}</div>
-        <div class="p-sub">${esc(l.assignment)}${l.church ? ` · ${esc(l.church)}` : ''}</div>
-        <div class="p-sub">${details || '<span class="faint">No phone or email yet</span>'}</div>
+        <div class="p-name">${esc(l.name)}</div>
+        ${line ? `<div class="p-sub">${line}</div>` : ''}
       </div>
       <div class="p-actions">
-        ${contact}
-        ${S.isAdmin ? `<button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="edit-leader" data-id="${esc(l.id)}">Edit</button>` : ''}
+        ${main}
+        <button class="btn btn-sm btn-outline-secondary rounded-pill pill p-toggle" data-action="person-more" aria-expanded="false" aria-controls="${moreId}" aria-label="More for ${esc(l.name)}">&middot;&middot;&middot;</button>
+      </div>
+      <div class="p-more" id="${moreId}" hidden>
+        <div class="p-sub">${details || '<span class="faint">No phone or email yet</span>'}</div>
+        ${extras ? `<div class="hrow">${extras}</div>` : ''}
       </div>
     </li>`;
 }
-const personList = (list) => `<ul class="people">${sortLeaders(list).map(personRow).join('')}</ul>`;
+// Rows under a heading leave out the assignment when it is the heading itself.
+const personList = (list, group = '') => `<ul class="people">${sortLeaders(list).map((l) => personRow(l, group)).join('')}</ul>`;
 
 function itemCard(it, { showDate = false } = {}) {
   const range = it.end > it.date ? `${fmtDate(it.date)} to ${fmtDate(it.end)}` : fmtDate(it.date);
@@ -433,7 +446,7 @@ function renderRoster() {
       <h2>Roster <span class="count">${S.leaders.length}</span></h2>
       ${S.isAdmin ? '<button class="btn btn-primary btn-sm" data-action="edit-leader">Add leader</button>' : ''}
     </div>
-    <input id="roster-q" class="search" type="search" placeholder="Search by name, church or site" aria-label="Search roster">
+    <div class="search-bar"><input id="roster-q" class="search" type="search" placeholder="Search by name, church or site" aria-label="Search roster"></div>
     ${groups.map((g) => {
       const list = S.leaders.filter((l) => l.assignment === g);
       if (!list.length) return '';
@@ -445,7 +458,7 @@ function renderRoster() {
         <section class="card group">
           <div class="group-head"><h3>${esc(g)} <span class="count">${list.length}</span></h3><span>${link}</span></div>
           ${ROSTER_NOTES[g] ? `<p class="muted small">${ROSTER_NOTES[g]}</p>` : ''}
-          ${personList(list)}
+          ${personList(list, g)}
         </section>`;
     }).join('')}
     <p id="roster-none" class="muted" hidden>No one matches that search.</p>`;
@@ -853,7 +866,7 @@ function renderSchool(name) {
     </section>
     <section class="card">
       <h3>Leaders <span class="count">${leadersForSchool(name).length}</span></h3>
-      ${personList(leadersForSchool(name))}
+      ${personList(leadersForSchool(name), name)}
     </section>`;
 }
 
@@ -1527,6 +1540,12 @@ const actions = {
     if (it) downloadIcs(icsItem(it));
   },
 
+  'person-more': (el) => {
+    const more = document.getElementById(el.getAttribute('aria-controls'));
+    if (!more) return;
+    more.hidden = !more.hidden;
+    el.setAttribute('aria-expanded', String(!more.hidden));
+  },
   'cal-view': (el) => { S.cal.view = el.dataset.v; renderCalendar(); },
   'strip-day': (el) => {
     S.cal.stripDay = S.cal.stripDay === el.dataset.date ? null : el.dataset.date;

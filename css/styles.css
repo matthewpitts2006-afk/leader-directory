@@ -423,3 +423,19 @@ h1, h2, h3, h4 { font-weight: 700; color: var(--text); }
 .card .alert.note:last-child { margin-bottom: 0; }
 .dialog-title, dialog h3 { margin-bottom: 4px; }
 .strip + .day-panel { position: static; margin-bottom: 14px; }
+
+/* ---------- roster rows: name first, one main action */
+.person.lr { flex-wrap: wrap; align-items: center; padding: 11px 0; }
+.person.lr .p-main { flex: 1 1 0; }
+.person.lr .p-name { font-size: 1.05rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+.person.lr .p-sub { margin-top: 2px; }
+.person.lr .p-actions { flex-wrap: nowrap; max-width: none; }
+.person.lr .pill { min-height: 44px; min-width: 44px; padding-inline: 16px; display: inline-flex; align-items: center; justify-content: center; }
+.person.lr .p-toggle { padding-inline: 12px; letter-spacing: 1px; color: var(--muted); }
+.person.lr .p-toggle[aria-expanded="true"] { background: var(--bg); }
+.p-more { flex-basis: 100%; display: grid; gap: 8px; padding: 4px 0 2px; }
+.p-more[hidden] { display: none; }
+.search-bar { position: sticky; top: var(--top-h, 49px); z-index: 4; background: var(--bg); padding: 6px 0 10px; margin: -6px 0 2px; }
+.search-bar .search { margin: 0; }
+@media (min-width: 860px) { .search-bar { --top-h: 54px; } }
+.group-head a { white-space: nowrap; }
