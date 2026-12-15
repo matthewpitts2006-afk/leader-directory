@@ -413,7 +413,7 @@ function leaderForm(id) {
         <legend>Tags</legend>
         ${tags.map((t) => `<label class="check"><input type="checkbox" name="tag" value="${esc(t)}"${(l.tags || []).includes(t) ? ' checked' : ''}> ${esc(t)}</label>`).join('')}
         <input name="new_tag" placeholder="Add a new tag (optional)" aria-label="New tag">
-        <p class="muted small">Leaders tagged ${esc(ONBOARDING_TAG)} get the daily onboarding reminder email, if they have an email here. A team lead needs their sign-in email here to edit their team's availability.</p>
+        <p class="muted small">Leaders tagged ${esc(ONBOARDING_TAG)} get the weekly onboarding reminder email, if they have an email here. A team lead needs their sign-in email here to edit their team's availability.</p>
       </fieldset>
       <div class="row end">
         ${id ? '<button type="button" class="btn danger" data-action="delete-leader">Remove</button>' : ''}
