@@ -31,6 +31,9 @@ A small phone-friendly website for our leaders: the roster, school calendars and
 ### 4b. Update 3 database changes (access requests)
 **SQL Editor**: paste all of `supabase/migration_003.sql` and press **Run**. It adds the table for "Request access" sign-ups and only adds things.
 
+### 4c. Update 4 database changes (team leads add school events)
+**SQL Editor**: paste all of `supabase/migration_004.sql` and press **Run**. It lets linked team leads add, edit and delete school events at their own schools, and records who added each event.
+
 ### 5. Server functions (accounts and emails)
 Two small Supabase Edge Functions do the jobs the website is not allowed to do itself:
 
@@ -87,6 +90,7 @@ Sign in with your admin email. Admins see extra buttons that other leaders do no
 | **Create an account for a leader** | **More** > Accounts > type their email, pick them under **Who is this on the roster?** > **Create account**. A temporary password is shown once; pass it on by text or in person. They choose their own password the first time they sign in. |
 | **Link an account to the roster** | **More** > Accounts. Each account without a roster entry shows **Not linked** and a list with likely matches first; pick the person and tap **Link**. This puts the sign-in email on their roster entry (and removes it from any other entry). **Unlink** undoes it. |
 | **Approve a new leader** | New leaders tap **Request access** on the sign-in page. A number appears on the **More** tab. **More** > Access requests > check "Who is this on the roster?" > **Approve**. Text them the temporary password that appears. **Decline** removes the request without telling them. |
+| **Let team leads add school events** | Nothing extra: any team lead whose account is linked to their roster entry sees **Add school event** on the Calendar, for their own school only (High School Team: the four high schools; All Schools: any). The event's edit form shows who added it. |
 | **Reset a forgotten password** | **More** > Accounts > **Reset password** next to their email. You get a new temporary password to pass on. Nobody, including admins, can see a leader's actual password. |
 | **Add an admin** | **More** > Accounts > **Make admin** next to their email (or tick "Admin" when creating the account). Admins can also be set in Supabase: Table Editor > `allowed_emails` > set `is_admin` to true. |
 | **Remove someone's access** | **More** > Accounts > **Remove**. Their account is deleted. |
@@ -130,7 +134,7 @@ Run `python3 -m http.server 8000` in this folder and open `http://localhost:8000
 ## Files
 - `index.html`, `css/`, `js/`: the site
 - `config.js`: the two Supabase settings
-- `supabase/schema.sql`, `supabase/migration_002.sql`, `supabase/migration_003.sql`: tables and security rules
+- `supabase/schema.sql`, `supabase/migration_002.sql`, `supabase/migration_003.sql`, `supabase/migration_004.sql`: tables and security rules
 - `supabase/functions/`: the two server functions
 - `supabase/cron.sql`: the email schedule
 - `tools/make_seed.py`, `tools/make_seed_update2.py`: rebuild the seed files from `Data/`
