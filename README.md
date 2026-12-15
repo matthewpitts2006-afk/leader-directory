@@ -134,7 +134,7 @@ Team leads (and admins) also enter their team's weekly availability: **Roster > 
 - The Gmail App Password and Supabase's service key live only in Supabase. They are never in this repository.
 
 ## Trying it on your own computer
-Run `python3 -m http.server 8000` in this folder and open `http://localhost:8000/?demo`. It runs a private demo using the files in `Data/` and saves only in that browser; nothing reaches the real database.
+Run `python3 -m http.server 8000` in this folder and open `http://localhost:8000/?demo`. It runs a private demo that saves only in that browser; nothing reaches the real database. It uses the private files in `Data/` when they are on your computer, and otherwise made-up people and events from `js/demo-data.js` (15 leaders, 10 school events, 8 prospects, 5 scheduled events). To start the demo over, clear the site data for localhost in your browser.
 
 ## Files
 - `index.html`, `css/`, `js/`: the site
