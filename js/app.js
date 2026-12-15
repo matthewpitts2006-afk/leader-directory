@@ -63,6 +63,20 @@ function openDialog(html) {
 }
 const closeDialog = () => dlg.open && dlg.close();
 
+// Give every text box, dropdown and checkbox Bootstrap's form classes, whatever screen drew it.
+function bsForm(el) {
+  if (el.matches('select')) el.classList.add('form-select');
+  else if (el.matches('input[type=checkbox], input[type=radio]')) el.classList.add('form-check-input');
+  else if (el.matches('input:not([type=hidden]), textarea')) el.classList.add('form-control');
+}
+const bsFormsIn = (root) => {
+  if (root.matches?.('input, select, textarea')) bsForm(root);
+  root.querySelectorAll?.('input, select, textarea').forEach(bsForm);
+};
+new MutationObserver((muts) => muts.forEach((m) => m.addedNodes.forEach((n) => n.nodeType === 1 && bsFormsIn(n))))
+  .observe(document.body, { childList: true, subtree: true });
+bsFormsIn(document.body);
+
 const opts = (values, selected) =>
   values.map((v) => `<option${v === selected ? ' selected' : ''}>${esc(v)}</option>`).join('');
 
@@ -83,13 +97,13 @@ function showWelcome(state, extra = '') {
         <label>Password
           <input type="password" name="password" required autocomplete="current-password">
         </label>
-        <button class="btn primary" type="submit">Sign in</button>
+        <button class="btn btn-primary" type="submit">Sign in</button>
         <p class="muted small">Only approved leaders can sign in. Forgot your password? Ask an admin for a new temporary one.</p>
         <p class="error" id="signin-msg" hidden></p>
       </form>
       <hr>
       <p><strong>New here?</strong> Ask for an account and an admin will set you up.</p>
-      <button class="btn" type="button" data-action="show-request">Request access</button>`;
+      <button class="btn btn-outline-secondary" type="button" data-action="show-request">Request access</button>`;
   } else if (state === 'request') {
     body.innerHTML = `
       <form id="request-access" class="stack">
@@ -107,15 +121,15 @@ function showWelcome(state, extra = '') {
         <label>Your school or team <span class="faint">(optional)</span>
           <input name="note" maxlength="500" placeholder="e.g. Team lead at Central">
         </label>
-        <button class="btn primary" type="submit">Send request</button>
-        <button class="btn" type="button" data-action="show-signin">Back to sign in</button>
+        <button class="btn btn-primary" type="submit">Send request</button>
+        <button class="btn btn-outline-secondary" type="button" data-action="show-signin">Back to sign in</button>
         <p class="error" id="request-msg" hidden></p>
       </form>`;
   } else if (state === 'requested') {
     body.innerHTML = `
       <p><strong>Request sent.</strong></p>
       <p class="muted">An admin will look at it soon and send you a temporary password. Then come back here and sign in.</p>
-      <button class="btn" data-action="show-signin">Back to sign in</button>`;
+      <button class="btn btn-outline-secondary" data-action="show-signin">Back to sign in</button>`;
   } else if (state === 'newpass') {
     body.innerHTML = `
       <form id="newpass" class="stack">
@@ -127,15 +141,15 @@ function showWelcome(state, extra = '') {
         <label>Type it again
           <input type="password" name="again" required minlength="8" autocomplete="new-password">
         </label>
-        <button class="btn primary" type="submit">Save password</button>
-        <button class="btn" type="button" data-action="signout">Sign out</button>
+        <button class="btn btn-primary" type="submit">Save password</button>
+        <button class="btn btn-outline-secondary" type="button" data-action="signout">Sign out</button>
         <p class="error" id="newpass-msg" hidden></p>
       </form>`;
   } else if (state === 'denied') {
     body.innerHTML = `
       <p><strong>${esc(extra)} is not on the approved list.</strong></p>
       <p class="muted">Ask the directory admin to approve your email, then sign in again.</p>
-      <button class="btn" data-action="signout">Sign out</button>`;
+      <button class="btn btn-outline-secondary" data-action="signout">Sign out</button>`;
   } else if (state === 'setup') {
     body.innerHTML = `
       <p><strong>Almost there.</strong></p>
@@ -144,7 +158,7 @@ function showWelcome(state, extra = '') {
   } else if (state === 'error') {
     body.innerHTML = `
       <p class="error">${esc(extra)}</p>
-      <button class="btn" data-action="reload">Try again</button>`;
+      <button class="btn btn-outline-secondary" data-action="reload">Try again</button>`;
   }
 }
 
@@ -230,7 +244,7 @@ function updateBadges() {
   const tab = $('.tabs a[data-tab="more"]');
   if (!tab) return;
   const n = S.isAdmin ? pendingRequests().length : 0;
-  tab.querySelector('.tl').innerHTML = `More${n ? ` <span class="badge warn" aria-label="${n} waiting">${n}</span>` : ''}`;
+  tab.querySelector('.tl').innerHTML = `More${n ? ` <span class="badge rounded-pill text-warning-emphasis bg-warning-subtle border border-warning-subtle" aria-label="${n} waiting">${n}</span>` : ''}`;
 }
 
 const splitSchools = (text) => String(text || '').split('|').map((s) => s.trim()).filter(Boolean);
@@ -313,20 +327,20 @@ const icsItem = (it) => ({
 function personRow(l) {
   const tel = (l.phone || '').replace(/[^\d+]/g, '');
   const contact = [
-    tel ? `<a class="pill" href="tel:${esc(tel)}">Call</a><a class="pill" href="sms:${esc(tel)}">Text</a>` : '',
-    l.email ? `<a class="pill" href="mailto:${esc(l.email)}">Email</a>` : '',
+    tel ? `<a class="btn btn-sm btn-outline-primary rounded-pill pill" href="tel:${esc(tel)}">Call</a><a class="btn btn-sm btn-outline-primary rounded-pill pill" href="sms:${esc(tel)}">Text</a>` : '',
+    l.email ? `<a class="btn btn-sm btn-outline-primary rounded-pill pill" href="mailto:${esc(l.email)}">Email</a>` : '',
   ].join('');
   const details = [l.phone, l.email].filter(Boolean).map(esc).join(' · ');
   return `
     <li class="person" data-q="${esc(`${l.name} ${l.church || ''} ${l.assignment}`.toLowerCase())}">
       <div class="p-main">
-        <div class="p-name">${esc(l.name)}${l.is_team_lead ? ' <span class="badge lead">Team Lead</span>' : ''}${(l.tags || []).map((t) => ` <span class="badge tag">${esc(t)}</span>`).join('')}</div>
+        <div class="p-name">${esc(l.name)}${l.is_team_lead ? ' <span class="badge rounded-pill text-bg-warning">Team Lead</span>' : ''}${(l.tags || []).map((t) => ` <span class="badge rounded-pill text-primary-emphasis bg-primary-subtle border border-primary-subtle">${esc(t)}</span>`).join('')}</div>
         <div class="p-sub">${esc(l.assignment)}${l.church ? ` · ${esc(l.church)}` : ''}</div>
         <div class="p-sub">${details || '<span class="faint">No phone or email yet</span>'}</div>
       </div>
       <div class="p-actions">
         ${contact}
-        ${S.isAdmin ? `<button class="pill" data-action="edit-leader" data-id="${esc(l.id)}">Edit</button>` : ''}
+        ${S.isAdmin ? `<button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="edit-leader" data-id="${esc(l.id)}">Edit</button>` : ''}
       </div>
     </li>`;
 }
@@ -342,9 +356,9 @@ function itemCard(it, { showDate = false } = {}) {
   const cls = CAT_CLASS[it.category] || 'cal';
   const isVisit = it.kind === 'visit';
   const past = isVisit && it.date <= todayIso();
-  const outcome = it.status === 'completed' ? '<span class="badge good">Completed</span>'
-    : it.status === 'canceled' ? '<span class="badge bad">Canceled</span>'
-    : past && it.date < todayIso() ? '<span class="badge warn">Needs an outcome</span>' : '';
+  const outcome = it.status === 'completed' ? '<span class="badge rounded-pill text-success-emphasis bg-success-subtle border border-success-subtle">Completed</span>'
+    : it.status === 'canceled' ? '<span class="badge rounded-pill text-danger-emphasis bg-danger-subtle border border-danger-subtle">Canceled</span>'
+    : past && it.date < todayIso() ? '<span class="badge rounded-pill text-warning-emphasis bg-warning-subtle border border-warning-subtle">Needs an outcome</span>' : '';
   const who = it.status === 'completed'
     ? `Went: ${it.went.length ? esc(it.went.join(', ')) : 'no one recorded'}`
     : it.status !== 'canceled' && it.people.length ? `Going: ${esc(it.people.join(', '))}` : '';
@@ -356,17 +370,17 @@ function itemCard(it, { showDate = false } = {}) {
         ${who ? `<span class="item-meta">${who}</span>` : ''}
       </summary>
       <div class="item-body">
-        <div><span class="badge c-${cls}">${esc(it.category)}</span>${it.series ? ' <span class="badge">Repeats weekly</span>' : ''}</div>
+        <div><span class="badge rounded-pill c-${cls}">${esc(it.category)}</span>${it.series ? ' <span class="badge rounded-pill text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle">Repeats weekly</span>' : ''}</div>
         ${showDate ? '' : `<div>${esc(range)}</div>`}
         ${it.location && it.kind === 'event' ? `<div>Where: ${esc(it.location)}</div>` : ''}
         ${it.note ? `<div>${esc(it.note)}</div>` : ''}
         ${isVisit && it.status === 'completed' && it.people.length ? `<div class="muted small">Assigned: ${esc(it.people.join(', '))}</div>` : ''}
         ${isVisit && it.status === 'scheduled' && !it.people.length ? '<div class="faint">No leaders assigned yet</div>' : ''}
-        <div class="row">
-          ${past ? `<button class="btn small${it.status === 'scheduled' ? ' primary' : ''}" data-action="outcome" data-id="${esc(it.id)}">${it.status === 'scheduled' ? 'Mark completed or canceled' : 'Change outcome'}</button>` : ''}
-          <button class="btn small" data-action="ics" data-kind="${it.kind}" data-id="${esc(it.id)}">Add to my calendar</button>
-          <a class="btn small" target="_blank" rel="noopener" href="${esc(googleCalUrl(icsItem(it)))}">Google Calendar</a>
-          ${canEdit ? `<button class="btn small" data-action="edit-${it.kind}" data-id="${esc(it.id)}">Edit</button>` : ''}
+        <div class="hrow">
+          ${past ? `<button class="btn btn-sm ${it.status === 'scheduled' ? 'btn-primary' : 'btn-outline-secondary'}" data-action="outcome" data-id="${esc(it.id)}">${it.status === 'scheduled' ? 'Mark completed or canceled' : 'Change outcome'}</button>` : ''}
+          <button class="btn btn-outline-secondary btn-sm" data-action="ics" data-kind="${it.kind}" data-id="${esc(it.id)}">Add to my calendar</button>
+          <a class="btn btn-outline-secondary btn-sm" target="_blank" rel="noopener" href="${esc(googleCalUrl(icsItem(it)))}">Google Calendar</a>
+          ${canEdit ? `<button class="btn btn-outline-secondary btn-sm" data-action="edit-${it.kind}" data-id="${esc(it.id)}">Edit</button>` : ''}
         </div>
         ${sources.length ? `<div class="small">${sources.map((u, i) => `<a target="_blank" rel="noopener" href="${esc(u)}">Source${sources.length > 1 ? ` ${i + 1}` : ''}</a>`).join(' · ')}</div>` : ''}
       </div>
@@ -402,7 +416,7 @@ function renderRoster() {
   view.innerHTML = `
     <div class="page-head">
       <h2>Roster <span class="count">${S.leaders.length}</span></h2>
-      ${S.isAdmin ? '<button class="btn primary small" data-action="edit-leader">Add leader</button>' : ''}
+      ${S.isAdmin ? '<button class="btn btn-primary btn-sm" data-action="edit-leader">Add leader</button>' : ''}
     </div>
     <input id="roster-q" class="search" type="search" placeholder="Search by name, church or site" aria-label="Search roster">
     ${groups.map((g) => {
@@ -459,11 +473,11 @@ function leaderForm(id) {
         <input name="new_tag" placeholder="Add a new tag (optional)" aria-label="New tag">
         <p class="muted small">Leaders tagged ${esc(ONBOARDING_TAG)} get the weekly onboarding reminder email, if they have an email here. A team lead needs their sign-in email here to edit their team's availability.</p>
       </fieldset>
-      <div class="row end">
-        ${id ? '<button type="button" class="btn danger" data-action="delete-leader">Remove</button>' : ''}
+      <div class="hrow end">
+        ${id ? '<button type="button" class="btn btn-outline-danger" data-action="delete-leader">Remove</button>' : ''}
         <span class="grow"></span>
-        <button type="button" class="btn" data-action="close">Cancel</button>
-        <button class="btn primary">Save</button>
+        <button type="button" class="btn btn-outline-secondary" data-action="close">Cancel</button>
+        <button class="btn btn-primary">Save</button>
       </div>
     </form>`);
 }
@@ -572,7 +586,7 @@ function filterPanel() {
   return `
     <div class="sheet-backdrop" data-action="f-toggle"></div>
     <section class="card filters" role="dialog" aria-label="Calendar filters">
-      <div class="sheet-head"><h3>Filters</h3><button class="btn small primary" data-action="f-toggle">Done</button></div>
+      <div class="sheet-head"><h3>Filters</h3><button class="btn btn-primary btn-sm" data-action="f-toggle">Done</button></div>
       <div class="f-group">
         <div class="f-label">School
           <span class="quick">
@@ -595,9 +609,9 @@ function filterPanel() {
           ${chip('f-home', 'home', f.homeOnly, 'Home games only')}
         </div>
       </div>
-      <div class="row end">
+      <div class="hrow end">
         <span class="muted small grow">Days are shaded for ${f.schools.size ? 'the schools you picked' : 'all schools'}.</span>
-        <button class="btn small" data-action="f-clear">Clear filters</button>
+        <button class="btn btn-outline-secondary btn-sm" data-action="f-clear">Clear filters</button>
       </div>
     </section>`;
 }
@@ -615,14 +629,14 @@ function upcomingList(items) {
       const st = dayStatus(it.date, schools);
       html += `${last ? '</div>' : ''}<div class="day-block ${st.cls}">
         <h4 class="day-head">${fmtDate(it.date, { weekday: 'long', month: 'long', day: 'numeric' })}
-          ${st.label ? `<span class="badge shade">${esc(st.label)}</span>` : ''}</h4>`;
+          ${st.label ? `<span class="badge rounded-pill text-bg-danger">${esc(st.label)}</span>` : ''}</h4>`;
       last = it.date;
     }
     html += itemCard(it);
   }
   html += '</div>';
   if (list.length > shown.length) {
-    html += `<button class="btn block" data-action="more">Show more (${list.length - shown.length} left)</button>`;
+    html += `<button class="btn btn-outline-secondary w-100 block" data-action="more">Show more (${list.length - shown.length} left)</button>`;
   }
   return html;
 }
@@ -635,7 +649,7 @@ function pastList(items) {
   const open = past.filter((i) => i.status === 'scheduled').length;
   return `
     <details class="card" id="past-events"${S.cal.pastOpen ? ' open' : ''}>
-      <summary><strong>Past events</strong> <span class="count">${past.length}</span>${open ? ` <span class="badge warn">${open} need${open === 1 ? 's' : ''} an outcome</span>` : ''}</summary>
+      <summary><strong>Past events</strong> <span class="count">${past.length}</span>${open ? ` <span class="badge rounded-pill text-warning-emphasis bg-warning-subtle border border-warning-subtle">${open} need${open === 1 ? 's' : ''} an outcome</span>` : ''}</summary>
       ${past.slice(0, 30).map((i) => itemCard(i, { showDate: true })).join('')}
       ${past.length > 30 ? '<p class="muted small">Showing the latest 30. Use the Month view for older ones.</p>' : ''}
     </details>`;
@@ -659,18 +673,18 @@ function monthGrid(items) {
       <button class="${classes}" data-action="day" data-date="${d}" aria-label="${fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' })}, ${dayItems.length} items${st.label ? `, ${esc(st.label)}` : ''}">
         <span class="num">${Number(d.slice(8))}</span>
         <span class="marks">
-          ${dayItems.slice(0, 3).map((i) => `<span class="mark c-${CAT_CLASS[i.category] || 'cal'}">${esc(i.title)}</span>`).join('')}
+          ${dayItems.slice(0, 3).map((i) => `<span class="cmark c-${CAT_CLASS[i.category] || 'cal'}">${esc(i.title)}</span>`).join('')}
           ${dayItems.length > 3 ? `<span class="extra">+${dayItems.length - 3}</span>` : ''}
         </span>
       </button>`;
   }
   return `
     <div class="month-nav">
-      <button class="btn small" data-action="month" data-v="-1" aria-label="Previous month">&lsaquo;</button>
+      <button class="btn btn-outline-secondary btn-sm" data-action="month" data-v="-1" aria-label="Previous month">&lsaquo;</button>
       <h3>${fmtDate(first, { month: 'long', year: 'numeric' })}</h3>
-      <span class="row">
-        ${today.startsWith(S.cal.month) ? '' : '<button class="btn small" data-action="cal-today">Today</button>'}
-        <button class="btn small" data-action="month" data-v="1" aria-label="Next month">&rsaquo;</button>
+      <span class="hrow">
+        ${today.startsWith(S.cal.month) ? '' : '<button class="btn btn-outline-secondary btn-sm" data-action="cal-today">Today</button>'}
+        <button class="btn btn-outline-secondary btn-sm" data-action="month" data-v="1" aria-label="Next month">&rsaquo;</button>
       </span>
     </div>
     <div class="grid" role="grid">
@@ -693,9 +707,9 @@ function dayPanel(items) {
   return `
     <aside class="day-panel card ${st.cls}">
       <h3>${fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric' })}</h3>
-      ${st.label ? `<p><span class="badge shade">${esc(st.label)}</span></p>` : ''}
+      ${st.label ? `<p><span class="badge rounded-pill text-bg-danger">${esc(st.label)}</span></p>` : ''}
       ${dayItems.map((i) => itemCard(i)).join('') || '<p class="muted">Nothing on this day.</p>'}
-      <button class="btn block" data-action="new-visit" data-date="${d}">Schedule an event this day</button>
+      <button class="btn btn-outline-secondary w-100 block" data-action="new-visit" data-date="${d}">Schedule an event this day</button>
     </aside>`;
 }
 
@@ -717,15 +731,15 @@ function renderCalendar() {
     <div class="page-head">
       <h2>Calendar</h2>
       ${editableSchools().length
-        ? '<button class="btn primary small" data-action="add-choose">+ Add</button>'
-        : '<button class="btn primary small" data-action="new-visit">+ Add event</button>'}
+        ? '<button class="btn btn-primary btn-sm" data-action="add-choose">+ Add</button>'
+        : '<button class="btn btn-primary btn-sm" data-action="new-visit">+ Add event</button>'}
     </div>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Calendar view">
         <button class="${c.view === 'list' ? 'on' : ''}" data-action="cal-view" data-v="list">Upcoming</button>
         <button class="${c.view === 'month' ? 'on' : ''}" data-action="cal-view" data-v="month">Month</button>
       </div>
-      <button class="btn small" data-action="f-toggle" aria-expanded="${c.filtersOpen}">Filters${n ? ` (${n})` : ''}</button>
+      <button class="btn btn-outline-secondary btn-sm" data-action="f-toggle" aria-expanded="${c.filtersOpen}">Filters${n ? ` (${n})` : ''}</button>
     </div>
     ${c.filtersOpen ? filterPanel() : scopeNote()}
     ${(S.feeds || []).length || tipHidden() ? '' : '<p class="small tip"><a href="#/more">Put these events in your phone\'s calendar</a> <button class="link" data-action="hide-feed-tip" aria-label="Hide this tip">&times;</button></p>'}
@@ -764,9 +778,9 @@ function renderSchool(name) {
     <a class="small" href="#/schools">&lsaquo; All schools</a>
     <div class="page-head">
       <div><h2>${esc(name)}</h2><p class="muted small">Tuscaloosa ${school.district} Schools · last day for students ${fmtDate(lastDay(name))}</p></div>
-      <span class="row">
-        <a class="btn small" href="#/availability/${encodeURIComponent(school.level === 'High' ? 'High School Team' : name)}">Availability</a>
-        <button class="btn primary small" data-action="new-visit" data-school="${esc(name)}">Add event</button>
+      <span class="hrow">
+        <a class="btn btn-outline-secondary btn-sm" href="#/availability/${encodeURIComponent(school.level === 'High' ? 'High School Team' : name)}">Availability</a>
+        <button class="btn btn-primary btn-sm" data-action="new-visit" data-school="${esc(name)}">Add event</button>
       </span>
     </div>
     <section class="card">
@@ -781,7 +795,7 @@ function renderSchool(name) {
     <section class="card">
       <h3>Events <span class="count">${events.length}</span></h3>
       ${events.slice(0, 15).map((i) => itemCard(i, { showDate: true })).join('') || '<p class="muted">No events listed.</p>'}
-      <button class="btn block" data-action="school-cal" data-school="${esc(name)}">See ${esc(name)} on the calendar</button>
+      <button class="btn btn-outline-secondary w-100 block" data-action="school-cal" data-school="${esc(name)}">See ${esc(name)} on the calendar</button>
     </section>
     <section class="card">
       <h3>Leaders <span class="count">${leadersForSchool(name).length}</span></h3>
@@ -791,7 +805,11 @@ function renderSchool(name) {
 
 // ------------------------------------------------------------------ events leaders schedule (visits)
 
-const AVAIL_BADGE = { yes: 'good', no: 'bad', unknown: '' };
+const AVAIL_BADGE = {
+  yes: 'text-success-emphasis bg-success-subtle border-success-subtle',
+  no: 'text-danger-emphasis bg-danger-subtle border-danger-subtle',
+  unknown: '',
+};
 
 // How one leader's weekly availability lines up with every date of the event being edited.
 function availabilityAcross(leaderId, plan) {
@@ -815,7 +833,7 @@ function leaderPicker(plan, checked) {
       <label class="check pick pick-row">
         <span class="check"><input type="checkbox" name="leader" value="${esc(l.id)}" data-state="${a.state}" data-label="${esc(a.label)}" data-name="${esc(l.name)}"${checked.has(l.id) ? ' checked' : ''}>
           <span>${esc(l.name)}${ids.has(l.id) ? '' : ` <span class="faint">${esc(l.assignment)}</span>`}</span></span>
-        <span class="badge ${AVAIL_BADGE[a.state]}">${esc(a.label)}</span>
+        <span class="badge rounded-pill border ${AVAIL_BADGE[a.state] || 'text-secondary-emphasis bg-secondary-subtle border-secondary-subtle'}">${esc(a.label)}</span>
       </label>`;
   }).join('');
 }
@@ -862,11 +880,11 @@ function visitForm(id, preset = {}) {
         <div id="picker" class="picker" data-checked="${esc((v?.leader_ids || []).join(','))}"></div>
         <div id="avail-warn"></div>
       </div>
-      <div class="row end">
-        ${v ? '<button type="button" class="btn danger" data-action="delete-visit">Delete</button>' : ''}
+      <div class="hrow end">
+        ${v ? '<button type="button" class="btn btn-outline-danger" data-action="delete-visit">Delete</button>' : ''}
         <span class="grow"></span>
-        <button type="button" class="btn" data-action="close">Close</button>
-        <button class="btn primary">Save</button>
+        <button type="button" class="btn btn-outline-secondary" data-action="close">Close</button>
+        <button class="btn btn-primary">Save</button>
       </div>
     </form>`);
   refreshVisitForm();
@@ -916,13 +934,13 @@ function refreshVisitForm({ picker = true } = {}) {
   $('#pick-count', form).textContent = picked.length || '';
   const away = picked.filter((b) => b.dataset.state === 'no');
   $('#avail-warn', form).innerHTML = away.length ? `
-    <p class="note warn"><strong>Heads up:</strong> ${away.map((b) => `${esc(b.dataset.name)} (${esc(b.dataset.label.toLowerCase())})`).join(', ')}
+    <p class="alert alert-warning note"><strong>Heads up:</strong> ${away.map((b) => `${esc(b.dataset.name)} (${esc(b.dataset.label.toLowerCase())})`).join(', ')}
     ${away.length === 1 ? 'is' : 'are'} marked not available at this time. You can still assign them.</p>` : '';
 
   const conflicts = $('#conflicts', form);
   const many = dates.length > 1;
   if (!hits.length) {
-    conflicts.innerHTML = many ? `<p class="note ok">${dates.length} events, ${fmtDate(dates[0])} to ${fmtDate(dates.at(-1))}.${schoolByName(school) ? ` None fall on a day off at ${esc(school)}.` : ''}</p>` : '';
+    conflicts.innerHTML = many ? `<p class="alert alert-success note">${dates.length} events, ${fmtDate(dates[0])} to ${fmtDate(dates.at(-1))}.${schoolByName(school) ? ` None fall on a day off at ${esc(school)}.` : ''}</p>` : '';
     return;
   }
   const keepSkip = $('input[name=skip]', form)?.checked ?? true;
@@ -933,7 +951,7 @@ function refreshVisitForm({ picker = true } = {}) {
     ? `${hits.length} of your ${dates.length} ${sameDay ? `${weekdayName(dates[0])}s` : 'events'} ${hits.length === 1 ? 'falls' : 'fall'} on ${what} at ${esc(school)}.`
     : `Heads up: ${fmtDate(dates[0])} is ${allOff ? 'a day with no school' : 'a half day or e-learning day'} at ${esc(school)}.`;
   conflicts.innerHTML = `
-    <div class="note warn">
+    <div class="alert alert-warning note">
       <strong>${head}</strong>
       <ul>${hits.map((h) => `<li>${fmtDate(h.date)}: ${esc(h.b.category)} (${esc(h.b.title)})</li>`).join('')}</ul>
       ${many ? `<label class="check"><input type="checkbox" name="skip"${keepSkip ? ' checked' : ''}> Skip those dates automatically</label>` : ''}
@@ -1017,11 +1035,11 @@ function outcomeForm(id) {
               <span>${esc(l.name)}${assigned.has(l.id) ? ' <span class="faint">assigned</span>' : ''}</span></label>`).join('') || '<p class="muted small">No leaders on this team.</p>'}
         </div>
       </div>
-      <div class="row end">
-        ${v.status !== 'scheduled' ? '<button type="button" class="btn" data-action="outcome-clear">Clear outcome</button>' : ''}
+      <div class="hrow end">
+        ${v.status !== 'scheduled' ? '<button type="button" class="btn btn-outline-secondary" data-action="outcome-clear">Clear outcome</button>' : ''}
         <span class="grow"></span>
-        <button type="button" class="btn" data-action="close">Close</button>
-        <button class="btn primary">Save</button>
+        <button type="button" class="btn btn-outline-secondary" data-action="close">Close</button>
+        <button class="btn btn-primary">Save</button>
       </div>
     </form>`);
   $('#went-wrap').hidden = status !== 'completed';
@@ -1071,11 +1089,11 @@ function eventForm(id) {
       <label>Source link (optional) <input name="source" value="${esc(e.source)}"></label>
       ${e.created_by ? `<p class="faint small">Added by ${esc(e.created_by)}</p>` : ''}
       <p class="muted small">For home basketball games, end the location with "(home)" so the home games filter finds it.</p>
-      <div class="row end">
-        ${id ? '<button type="button" class="btn danger" data-action="delete-event">Delete</button>' : ''}
+      <div class="hrow end">
+        ${id ? '<button type="button" class="btn btn-outline-danger" data-action="delete-event">Delete</button>' : ''}
         <span class="grow"></span>
-        <button type="button" class="btn" data-action="close">Cancel</button>
-        <button class="btn primary">Save</button>
+        <button type="button" class="btn btn-outline-secondary" data-action="close">Cancel</button>
+        <button class="btn btn-primary">Save</button>
       </div>
     </form>`);
 }
@@ -1125,21 +1143,21 @@ function accountRow(a) {
   const link = linked
     ? `<div class="p-sub">Roster: <strong>${esc(linked.name)}</strong> · ${esc(linked.assignment)}${linked.is_team_lead ? ' · Team lead' : ''}
          <button class="link" data-action="unlink-leader" data-email="${esc(a.email)}">Unlink</button></div>`
-    : `<div class="row link-row">
+    : `<div class="hrow link-row">
          <select aria-label="Roster entry for ${esc(a.email)}" data-link-for="${esc(a.email)}">${rosterOptions(a.email, suggestLeaders(a.email, S.leaders)[0]?.id || '')}</select>
-         <button class="pill" data-action="link-leader" data-email="${esc(a.email)}">Link</button>
+         <button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="link-leader" data-email="${esc(a.email)}">Link</button>
        </div>`;
   return `
     <li class="person account">
       <div class="p-main">
-        <div class="p-name">${esc(a.email)}${a.is_admin ? ' <span class="badge lead">Admin</span>' : ''}${self ? ' <span class="faint small">You</span>' : ''}${linked ? '' : ' <span class="badge warn">Not linked</span>'}</div>
+        <div class="p-name">${esc(a.email)}${a.is_admin ? ' <span class="badge rounded-pill text-bg-warning">Admin</span>' : ''}${self ? ' <span class="faint small">You</span>' : ''}${linked ? '' : ' <span class="badge rounded-pill text-warning-emphasis bg-warning-subtle border border-warning-subtle">Not linked</span>'}</div>
         ${a.must_change_password ? '<div class="p-sub">Has a temporary password</div>' : ''}
         ${link}
       </div>
       <div class="p-actions">${self ? '' : `
-        <button class="pill" data-action="reset-password" data-email="${esc(a.email)}">Reset password</button>
-        <button class="pill" data-action="toggle-admin" data-email="${esc(a.email)}">${a.is_admin ? 'Remove admin' : 'Make admin'}</button>
-        <button class="pill" data-action="unapprove" data-email="${esc(a.email)}">Remove</button>`}</div>
+        <button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="reset-password" data-email="${esc(a.email)}">Reset password</button>
+        <button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="toggle-admin" data-email="${esc(a.email)}">${a.is_admin ? 'Remove admin' : 'Make admin'}</button>
+        <button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="unapprove" data-email="${esc(a.email)}">Remove</button>`}</div>
     </li>`;
 }
 
@@ -1156,7 +1174,7 @@ function leadProblemsNote() {
   const list = leadProblems();
   if (!list.length) return '';
   return `
-    <div class="note warn">
+    <div class="alert alert-warning note">
       <strong>${list.length} team lead${list.length === 1 ? '' : 's'} can't edit availability yet</strong>
       <ul>${list.map((p) => `<li>${esc(p.l.name)} (${esc(p.l.assignment)}): ${esc(p.why)}</li>`).join('')}</ul>
       Create their account, or link an existing one below.
@@ -1196,7 +1214,7 @@ function requestRow(r) {
   return `
     <li class="person account">
       <div class="p-main">
-        <div class="p-name">${esc(r.name)} <span class="badge warn">Waiting</span></div>
+        <div class="p-name">${esc(r.name)} <span class="badge rounded-pill text-warning-emphasis bg-warning-subtle border border-warning-subtle">Waiting</span></div>
         <div class="p-sub">${esc(r.email)}${r.phone ? ` · <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</div>
         ${r.note ? `<div class="p-sub">${esc(r.note)}</div>` : ''}
         <div class="faint small">Asked ${esc(fmtDate(localDay(r.created_at), { weekday: 'short', month: 'short', day: 'numeric' }))}</div>
@@ -1205,8 +1223,8 @@ function requestRow(r) {
         </label>
       </div>
       <div class="p-actions">
-        <button class="pill" data-action="approve-request" data-id="${esc(r.id)}">Approve</button>
-        <button class="pill" data-action="decline-request" data-id="${esc(r.id)}">Decline</button>
+        <button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="approve-request" data-id="${esc(r.id)}">Approve</button>
+        <button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="decline-request" data-id="${esc(r.id)}">Decline</button>
       </div>
     </li>`;
 }
@@ -1229,20 +1247,20 @@ function feedCard() {
   const head = `
     <h3>Your calendar on your phone</h3>
     <p class="muted small">Subscribe once and school events for ${scope}, plus events you're scheduled for, show up in your phone's calendar app. It updates by itself every few hours.</p>`;
-  if (!feed) return `<section class="card" id="feed">${head}<button class="btn primary" data-action="feed-make">Make my calendar link</button></section>`;
+  if (!feed) return `<section class="card" id="feed">${head}<button class="btn btn-primary" data-action="feed-make">Make my calendar link</button></section>`;
   const https = db.functionUrl('calendar-feed');
   if (!https) {
-    return `<section class="card" id="feed">${head}<p class="note warn">Demo mode: the link only works on the real site.</p>
-      <button class="btn" data-action="feed-reset">Turn off this link</button></section>`;
+    return `<section class="card" id="feed">${head}<p class="alert alert-warning note">Demo mode: the link only works on the real site.</p>
+      <button class="btn btn-outline-secondary" data-action="feed-reset">Turn off this link</button></section>`;
   }
   const link = `${https}?token=${feed.token}`;
   const webcal = link.replace(/^https:/, 'webcal:');
   return `
     <section class="card" id="feed">${head}
       <div class="stack">
-        <a class="btn primary" href="${esc(webcal)}">Add to iPhone or Mac Calendar</a>
-        <a class="btn" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}">Add to Google Calendar</a>
-        <button class="btn" data-action="feed-copy" data-v="${esc(link)}">Copy link (Outlook and others)</button>
+        <a class="btn btn-primary" href="${esc(webcal)}">Add to iPhone or Mac Calendar</a>
+        <a class="btn btn-outline-secondary" target="_blank" rel="noopener" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(webcal)}">Add to Google Calendar</a>
+        <button class="btn btn-outline-secondary" data-action="feed-copy" data-v="${esc(link)}">Copy link (Outlook and others)</button>
       </div>
       <p class="faint small">Anyone with this link can see these events, so don't share it. If it gets out, make a new one and the old one stops working.</p>
       <p><button class="link" data-action="feed-new">Make a new link</button> · <button class="link" data-action="feed-reset">Turn off</button></p>
@@ -1254,19 +1272,19 @@ function renderMore() {
   const md = '(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])';
   view.innerHTML = `
     <div class="page-head"><h2>More</h2></div>
-    ${db.mode === 'demo' ? '<p class="note warn">Demo mode: this copy is running on this computer only and saves to this browser. Nothing here reaches the real database.</p>' : ''}
+    ${db.mode === 'demo' ? '<p class="alert alert-warning note">Demo mode: this copy is running on this computer only and saves to this browser. Nothing here reaches the real database.</p>' : ''}
     ${feedCard()}
     <section class="card">
       <h3>Team availability</h3>
       <p class="muted small">Weekly time blocks for each leader, kept up to date by team leads.</p>
-      <a class="btn" href="#/availability">Open availability</a>
+      <a class="btn btn-outline-secondary" href="#/availability">Open availability</a>
     </section>
     ${S.isAdmin ? `
       <section class="card">
         <h3>Admin</h3>
-        <div class="row">
-          <button class="btn" data-action="edit-leader">Add leader</button>
-          <button class="btn" data-action="edit-event">Add school event</button>
+        <div class="hrow">
+          <button class="btn btn-outline-secondary" data-action="edit-leader">Add leader</button>
+          <button class="btn btn-outline-secondary" data-action="edit-event">Add school event</button>
         </div>
         <p class="muted small">To change a leader or their tags, tap Edit next to their name on the Roster. To change a school event, open it on the Calendar and tap Edit.</p>
 
@@ -1276,12 +1294,12 @@ function renderMore() {
         <p class="muted small">Link each account to its roster entry. That is how the app knows who is signed in: a team lead can edit their team's availability only once their account is linked.</p>
         ${leadProblemsNote()}
         <form id="allow-form" class="stack">
-          <div class="row">
+          <div class="hrow">
             <input class="grow" type="email" name="email" required placeholder="new.leader@example.com" aria-label="Email for the new account">
             <label class="check"><input type="checkbox" name="is_admin"> Admin</label>
           </div>
           <label>Who is this on the roster? <select name="leader_id">${rosterOptions('', '', 'Not on the roster / decide later')}</select></label>
-          <div><button class="btn primary">Create account</button></div>
+          <div><button class="btn btn-primary">Create account</button></div>
         </form>
         <ul class="people">
           ${[...S.allowed].sort((a, b) => a.email.localeCompare(b.email)).map(accountRow).join('')}
@@ -1293,10 +1311,10 @@ function renderMore() {
 
         <h4>Semester start dates</h4>
         <p class="muted small">For about a month after each date, team leads see a reminder to review their team's availability. Nothing is deleted.</p>
-        <form id="semester-form" class="row">
+        <form id="semester-form" class="hrow">
           <label>Spring (month-day) <input name="s0" required pattern="${md}" placeholder="01-06" value="${esc(starts[0] || '')}"></label>
           <label>Fall (month-day) <input name="s1" required pattern="${md}" placeholder="08-01" value="${esc(starts[1] || '')}"></label>
-          <button class="btn primary">Save</button>
+          <button class="btn btn-primary">Save</button>
         </form>
       </section>` : ''}
     <section class="card prose">
@@ -1316,10 +1334,10 @@ function renderMore() {
         <form id="mypass-form" class="stack">
           <label>New password (8 or more characters) <input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
           <label>Type it again <input type="password" name="again" required minlength="8" autocomplete="new-password"></label>
-          <button class="btn primary">Save password</button>
+          <button class="btn btn-primary">Save password</button>
         </form>
       </details>
-      <p><button class="btn" data-action="signout">${db.mode === 'demo' ? 'Reset demo data' : 'Sign out'}</button></p>
+      <p><button class="btn btn-outline-secondary" data-action="signout">${db.mode === 'demo' ? 'Reset demo data' : 'Sign out'}</button></p>
     </section>`;
 }
 
@@ -1331,10 +1349,10 @@ function showTempPassword(email, password) {
       <p>For <strong>${esc(email)}</strong>. Pass it on in person, by phone or by text. They will be asked to choose their own password when they sign in.</p>
       <div class="code" id="temp-pw">${esc(password)}</div>
       <p class="muted small">This is shown only once. If it gets lost, use Reset password to make a new one.</p>
-      <div class="row end">
+      <div class="hrow end">
         <span class="grow"></span>
-        <button class="btn" data-action="copy-temp">Copy</button>
-        <button class="btn primary" data-action="close">Done</button>
+        <button class="btn btn-outline-secondary" data-action="copy-temp">Copy</button>
+        <button class="btn btn-primary" data-action="close">Done</button>
       </div>
     </div>`);
 }
@@ -1401,9 +1419,9 @@ const actions = {
   'add-choose': () => openDialog(`
     <div class="stack">
       <h3>What are you adding?</h3>
-      <button class="btn choice" data-action="new-visit"><strong>Our event</strong><span class="muted small">Club, lunch room visit, cookie run, hang out, small group</span></button>
-      <button class="btn choice" data-action="edit-event"><strong>School date</strong><span class="muted small">Game, day off, early release, other school calendar date</span></button>
-      <div class="row end"><span class="grow"></span><button class="btn" data-action="close">Cancel</button></div>
+      <button class="btn btn-outline-secondary choice" data-action="new-visit"><strong>Our event</strong><span class="muted small">Club, lunch room visit, cookie run, hang out, small group</span></button>
+      <button class="btn btn-outline-secondary choice" data-action="edit-event"><strong>School date</strong><span class="muted small">Game, day off, early release, other school calendar date</span></button>
+      <div class="hrow end"><span class="grow"></span><button class="btn btn-outline-secondary" data-action="close">Cancel</button></div>
     </div>`),
   'new-visit': (el) => visitForm(null, { date: el.dataset.date, school: el.dataset.school }),
   'edit-visit': (el) => visitForm(el.dataset.id),

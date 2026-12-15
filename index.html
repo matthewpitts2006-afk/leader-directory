@@ -6,6 +6,15 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="theme-color" content="#1f4e79">
   <title>Leader Directory</title>
+  <script>
+    // Bootstrap light or dark, following the phone's setting.
+    (function () {
+      var m = matchMedia('(prefers-color-scheme: dark)');
+      var set = function () { document.documentElement.setAttribute('data-bs-theme', m.matches ? 'dark' : 'light'); };
+      set(); m.addEventListener('change', set);
+    })();
+  </script>
+  <link rel="stylesheet" href="css/bootstrap.min.css">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
