@@ -61,7 +61,7 @@ export function render(team) {
               <div class="p-sub">${esc(summary(l.id)) || '<span class="faint">Not entered yet</span>'}</div>
               <div class="p-sub faint">${st ? `Last updated ${fmtDate(localDay(st.updated_at), { month: 'short', day: 'numeric', year: 'numeric' })}${st.updated_by ? ` by ${esc(st.updated_by)}` : ''}` : ''}</div>
             </div>
-            <div class="p-actions">${canEdit ? `<button class="pill" data-action="edit-avail" data-id="${esc(l.id)}">Edit</button>` : ''}</div>
+            <div class="p-actions">${canEdit ? `<button class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="edit-avail" data-id="${esc(l.id)}">Edit</button>` : ''}</div>
           </li>`;
         }).join('') || '<li class="muted">No leaders on this team yet.</li>'}
       </ul>
@@ -77,14 +77,14 @@ function linkNote(team) {
     if (!list.length) return '';
     const here = list.filter((p) => p.l.assignment === team);
     return `
-      <div class="note warn">
+      <div class="alert alert-warning note">
         <strong>${list.length} team lead${list.length === 1 ? '' : 's'} can't edit availability yet${here.length ? `, including ${esc(here.map((p) => p.l.name).join(' and '))} on this team` : ''}.</strong>
         <ul>${list.map((p) => `<li>${esc(p.l.name)} (${esc(p.l.assignment)}): ${esc(p.why)}</li>`).join('')}</ul>
         Fix this under <a href="#/more">More &gt; Accounts</a> by linking each lead's account to their roster entry.
       </div>`;
   }
   if (!S.me) {
-    return `<p class="note warn">Your sign-in (${esc(S.email)}) isn't linked to your roster entry yet, so the app doesn't know which leader you are. If you are a team lead, ask an admin to link your account under More &gt; Accounts; then you can edit your team's availability here.</p>`;
+    return `<p class="alert alert-warning note">Your sign-in (${esc(S.email)}) isn't linked to your roster entry yet, so the app doesn't know which leader you are. If you are a team lead, ask an admin to link your account under More &gt; Accounts; then you can edit your team's availability here.</p>`;
   }
   return '';
 }
@@ -94,7 +94,7 @@ const blockRow = (b = {}) => `
     <select name="weekday" aria-label="Day">${DAYS.map((d, i) => `<option value="${i}"${i === (b.weekday ?? 1) ? ' selected' : ''}>${d}</option>`).join('')}</select>
     <input type="time" name="start" required aria-label="From" value="${b.start_min != null ? minsToInput(b.start_min) : ''}">
     <input type="time" name="end" required aria-label="Until" value="${b.end_min != null ? minsToInput(b.end_min) : ''}">
-    <button type="button" class="pill" data-action="avail-del" aria-label="Remove this time block">Remove</button>
+    <button type="button" class="btn btn-sm btn-outline-primary rounded-pill pill" data-action="avail-del" aria-label="Remove this time block">Remove</button>
   </div>`;
 
 function editForm(id) {
@@ -106,11 +106,11 @@ function editForm(id) {
       <h3>${esc(l.name)}: weekly availability</h3>
       <p class="muted small">Add one row for each stretch of time they are free, for example Tuesday 11:15 AM to 1:30 PM. Several rows on the same day are fine. Leave it empty if they have no free times.</p>
       <div class="blocks" id="avail-blocks">${blocks.map(blockRow).join('')}</div>
-      <button type="button" class="btn" data-action="avail-add">Add a time block</button>
-      <div class="row end">
+      <button type="button" class="btn btn-outline-secondary" data-action="avail-add">Add a time block</button>
+      <div class="hrow end">
         <span class="grow"></span>
-        <button type="button" class="btn" data-action="close">Cancel</button>
-        <button class="btn primary">Save</button>
+        <button type="button" class="btn btn-outline-secondary" data-action="close">Cancel</button>
+        <button class="btn btn-primary">Save</button>
       </div>
     </form>`);
 }
@@ -160,10 +160,10 @@ export function semesterBanner() {
   }
   if (!stale.size) return '';
   return `
-    <div class="note warn banner">
+    <div class="alert alert-warning note banner">
       <span class="grow"><strong>New semester.</strong> Please review your team's availability: ${stale.size} leader${stale.size === 1 ? ' has' : 's have'} not been updated since ${fmtDate(start, { month: 'long', day: 'numeric' })}.</span>
-      <a class="btn small primary" href="#/availability/${encodeURIComponent(teams[0])}">Review</a>
-      <button class="btn small" data-action="banner-dismiss" data-v="${start}">Dismiss</button>
+      <a class="btn btn-primary btn-sm" href="#/availability/${encodeURIComponent(teams[0])}">Review</a>
+      <button class="btn btn-outline-secondary btn-sm" data-action="banner-dismiss" data-v="${start}">Dismiss</button>
     </div>`;
 }
 

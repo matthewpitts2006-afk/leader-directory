@@ -31,10 +31,10 @@ function card(p) {
   const contacts = pocNames(p);
   const badges = [];
   if (p.status === 'pipeline') {
-    badges.push(`<span class="badge">${plural(days(p), 'day')} in stage</span>`);
-    if (stalled(p)) badges.push('<span class="badge bad">Stalled</span>');
+    badges.push(`<span class="badge rounded-pill text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle">${plural(days(p), 'day')} in stage</span>`);
+    if (stalled(p)) badges.push('<span class="badge rounded-pill text-danger-emphasis bg-danger-subtle border border-danger-subtle">Stalled</span>');
   }
-  if (p.needs_review?.length) badges.push('<span class="badge warn">Needs review</span>');
+  if (p.needs_review?.length) badges.push('<span class="badge rounded-pill text-warning-emphasis bg-warning-subtle border border-warning-subtle">Needs review</span>');
   return `
     <button class="pcard${stalled(p) ? ' stalled' : ''}" data-action="open-prospect" data-id="${esc(p.id)}">
       <span class="p-name">${esc(p.name)}</span>
@@ -51,7 +51,7 @@ function pipelineView(list) {
   const cols = STAGES.map((stage) => ({ stage, items: list.filter((p) => p.stage === stage).sort((a, b) => days(b) - days(a) || byName(a, b)) }));
   if (S.onb.view === 'board') {
     return `<div class="board">${cols.map((c) => `
-      <div class="col">
+      <div class="bcol">
         <h4><span>${esc(c.stage)}</span><span class="count">${c.items.length}</span></h4>
         ${c.items.map(card).join('') || '<p class="faint small">No one here.</p>'}
       </div>`).join('')}</div>`;
@@ -87,19 +87,19 @@ function mailBox() {
   const head = mail.loading && !st ? '<p class="muted small">Checking…</p>'
     : !st ? ''
     : st.configured
-      ? `<p class="note ok">${esc(st.message)}</p>`
-      : `<div class="note warn"><strong>Emails are not being sent.</strong> ${esc(st.message)}</div>`;
+      ? `<p class="alert alert-success note">${esc(st.message)}</p>`
+      : `<div class="alert alert-warning note"><strong>Emails are not being sent.</strong> ${esc(st.message)}</div>`;
   const rows = (mail.log || []).map((r) => {
     const failed = /^Failed:/i.test(r.detail || '');
     return `<li><div>${esc(KIND[r.kind] || r.kind)} · ${esc(fmtDate(r.sent_on, { weekday: 'short', month: 'short', day: 'numeric' }))}
-      ${failed ? '<span class="badge bad">Failed</span>' : r.recipients ? `<span class="badge good">Sent to ${r.recipients}</span>` : '<span class="badge">Nothing sent</span>'}</div>
+      ${failed ? '<span class="badge rounded-pill text-danger-emphasis bg-danger-subtle border border-danger-subtle">Failed</span>' : r.recipients ? `<span class="badge rounded-pill text-success-emphasis bg-success-subtle border border-success-subtle">Sent to ${r.recipients}</span>` : '<span class="badge rounded-pill text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle">Nothing sent</span>'}</div>
       <div class="faint small">${esc(r.detail || '')}</div></li>`;
   }).join('');
   return `
     ${head}
     <h4>Recent scheduled runs</h4>
     ${mail.log == null ? '' : rows ? `<ul class="notes">${rows}</ul>` : '<p class="faint small">No scheduled runs yet. The first one happens Monday at 7:30 AM Central.</p>'}
-    <p><button class="btn small" data-action="mail-check"${mail.loading ? ' disabled' : ''}>${mail.loading ? 'Checking…' : 'Check again'}</button></p>`;
+    <p><button class="btn btn-outline-secondary btn-sm" data-action="mail-check"${mail.loading ? ' disabled' : ''}>${mail.loading ? 'Checking…' : 'Check again'}</button></p>`;
 }
 function renderMailBox() {
   const box = ctx.$('#mail-box');
@@ -119,22 +119,22 @@ function settingsCard() {
         <div class="thresholds">
           ${STAGES.map((s) => `<label>${esc(s)} <input type="number" name="${esc(s)}" min="2" max="5" step="1" required value="${threshold(s)}"></label>`).join('')}
         </div>
-        <div><button class="btn primary">Save days</button></div>
+        <div><button class="btn btn-primary">Save days</button></div>
       </form>
       <h4>${esc(ONBOARDING_TAG)} <span class="count">${team.length}</span></h4>
       <p class="small">${team.length ? esc(team.map((l) => l.name).join(', ')) : '<span class="faint">No one is tagged yet, so no reminder emails will be sent.</span>'}</p>
       ${team.length && noEmail.length === team.length
-        ? `<p class="note warn"><strong>No one tagged ${esc(ONBOARDING_TAG)} has an email on file, so the weekly reminder goes to no one.</strong> Link their accounts under More &gt; Accounts, or add an email on their roster entry.</p>`
-        : noEmail.length ? `<p class="note warn">No email on file, so they will not get reminders: ${esc(noEmail.map((l) => l.name).join(', '))}</p>` : ''}
+        ? `<p class="alert alert-warning note"><strong>No one tagged ${esc(ONBOARDING_TAG)} has an email on file, so the weekly reminder goes to no one.</strong> Link their accounts under More &gt; Accounts, or add an email on their roster entry.</p>`
+        : noEmail.length ? `<p class="alert alert-warning note">No email on file, so they will not get reminders: ${esc(noEmail.map((l) => l.name).join(', '))}</p>` : ''}
       <p class="muted small">To add or remove someone: Roster &gt; Edit next to their name &gt; Tags.</p>
       <h4>Email sending</h4>
       <p class="muted small">Emails are sent from a Gmail account set up in Supabase (see the README). This checks the setup without sending anything.</p>
       <div id="mail-box">${mailBox()}</div>
       <h4>Test the emails</h4>
       <p class="muted small">Sends to your own email only, right now. The weekly export normally goes to all admins every Monday morning.</p>
-      <div class="row">
-        <button class="btn" data-action="test-email" data-v="stall">Send me a test reminder</button>
-        <button class="btn" data-action="test-email" data-v="export">Send me a test weekly export</button>
+      <div class="hrow">
+        <button class="btn btn-outline-secondary" data-action="test-email" data-v="stall">Send me a test reminder</button>
+        <button class="btn btn-outline-secondary" data-action="test-email" data-v="export">Send me a test weekly export</button>
       </div>
     </details>`;
 }
@@ -183,7 +183,7 @@ export function render() {
   view.innerHTML = `
     <div class="page-head">
       <h2>Onboarding</h2>
-      <button class="btn primary small" data-action="edit-prospect">Add prospect</button>
+      <button class="btn btn-primary btn-sm" data-action="edit-prospect">Add prospect</button>
     </div>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Onboarding lists">
@@ -211,7 +211,7 @@ function detail(id) {
       <form id="hold-form" class="stack" data-id="${esc(id)}">
         <label>Which list <select name="list">${opts(HOLDING_LISTS, p.holding_list || 'Next Semester')}</select></label>
         <label>Reason (optional) <input name="reason" value="${esc(p.status === 'holding' ? p.reason : '')}"></label>
-        <div><button class="btn primary">Move to holding list</button></div>
+        <div><button class="btn btn-primary">Move to holding list</button></div>
       </form>
     </details>`;
   const releaseForm = `
@@ -219,7 +219,7 @@ function detail(id) {
       <summary>Release</summary>
       <form id="release-form" class="stack" data-id="${esc(id)}">
         <label>Reason (required) <input name="reason" required placeholder="For example: schedule conflict"></label>
-        <div><button class="btn primary">Release</button></div>
+        <div><button class="btn btn-primary">Release</button></div>
       </form>
     </details>`;
   const restoreForm = `
@@ -227,25 +227,25 @@ function detail(id) {
       <summary>Move back into the pipeline</summary>
       <form id="restore-form" class="stack" data-id="${esc(id)}">
         <label>Stage <select name="stage">${opts(STAGES, p.stage)}</select></label>
-        <div><button class="btn primary">Move to pipeline</button></div>
+        <div><button class="btn btn-primary">Move to pipeline</button></div>
       </form>
     </details>`;
   ctx.openDialog(`
     <div class="stack">
       <div class="page-head">
         <h3>${esc(p.name)}</h3>
-        <button class="btn small" data-action="edit-prospect" data-id="${esc(id)}">Edit</button>
+        <button class="btn btn-outline-secondary btn-sm" data-action="edit-prospect" data-id="${esc(id)}">Edit</button>
       </div>
       <div>
-        <span class="badge">${esc(label(p))}</span>
-        ${inPipeline ? `<span class="badge">${plural(days(p), 'day')} in stage</span>` : ''}
-        ${stalled(p) ? '<span class="badge bad">Stalled</span>' : ''}
+        <span class="badge rounded-pill text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle">${esc(label(p))}</span>
+        ${inPipeline ? `<span class="badge rounded-pill text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle">${plural(days(p), 'day')} in stage</span>` : ''}
+        ${stalled(p) ? '<span class="badge rounded-pill text-danger-emphasis bg-danger-subtle border border-danger-subtle">Stalled</span>' : ''}
       </div>
       ${p.needs_review?.length ? `
-        <div class="note warn">
+        <div class="alert alert-warning note">
           <strong>Needs review</strong>
           <ul>${p.needs_review.map((r) => `<li>${esc(r)}</li>`).join('')}</ul>
-          ${S.isAdmin ? `<button class="btn small" data-action="clear-review" data-id="${esc(id)}">Mark as reviewed</button>` : '<span class="small">An admin can clear this once it is fixed.</span>'}
+          ${S.isAdmin ? `<button class="btn btn-outline-secondary btn-sm" data-action="clear-review" data-id="${esc(id)}">Mark as reviewed</button>` : '<span class="small">An admin can clear this once it is fixed.</span>'}
         </div>` : ''}
       <dl class="kv">
         ${row('Phone', tel ? `<a href="tel:${esc(tel)}">${esc(p.phone)}</a> · <a href="sms:${esc(tel)}">Text</a>` : '')}
@@ -262,9 +262,9 @@ function detail(id) {
       </dl>
 
       ${inPipeline ? `
-        <form id="stage-form" class="row" data-id="${esc(id)}">
+        <form id="stage-form" class="hrow" data-id="${esc(id)}">
           <label class="grow">Stage <select name="stage">${opts(STAGES, p.stage)}</select></label>
-          <button class="btn primary">Move</button>
+          <button class="btn btn-primary">Move</button>
         </form>
         ${p.stage === 'Final Decision' ? `
           <details class="sub" open>
@@ -272,7 +272,7 @@ function detail(id) {
             <form id="roster-form" class="stack" data-id="${esc(id)}">
               <p class="muted small">Copies their name, phone and church into the leader roster.</p>
               <label>Assignment <select name="assignment">${opts(ASSIGNMENTS, ASSIGNMENTS.includes(p.site_interest) ? p.site_interest : 'TBD')}</select></label>
-              <div><button class="btn primary">Add to roster</button></div>
+              <div><button class="btn btn-primary">Add to roster</button></div>
             </form>
           </details>` : ''}
         ${holdForm('Move to the holding list')}
@@ -284,7 +284,7 @@ function detail(id) {
         <h4>Notes <span class="count">${notes.length}</span></h4>
         <form id="note-form" class="stack" data-id="${esc(id)}">
           <textarea name="body" rows="2" required placeholder="Add a note. Do not record background-check results."></textarea>
-          <div><button class="btn primary small">Add note</button></div>
+          <div><button class="btn btn-primary btn-sm">Add note</button></div>
         </form>
         <ul class="notes">
           ${notes.map((n) => `<li><div>${esc(n.body)}</div><div class="faint small">${shortDate(n.created_at)} · ${esc(n.author || 'Unknown')}</div></li>`).join('')}
@@ -296,7 +296,7 @@ function detail(id) {
           ${history.map((h) => `<li><div>${h.from_label ? `${esc(h.from_label)} &rarr; ` : ''}${esc(h.to_label)}</div><div class="faint small">${shortDate(h.changed_at)} · ${esc(h.changed_by || 'Unknown')}</div></li>`).join('') || '<li class="faint">No changes recorded.</li>'}
         </ul>
       </details>
-      <div class="row end"><span class="grow"></span><button class="btn" data-action="close">Close</button></div>
+      <div class="hrow end"><span class="grow"></span><button class="btn btn-outline-secondary" data-action="close">Close</button></div>
     </div>`);
 }
 
@@ -334,11 +334,11 @@ function editForm(id) {
         </div>
       </div>
       <label>Other contact (someone not on the roster) <input name="poc_other" value="${esc(p.poc_other)}"></label>
-      <div class="row end">
-        ${id && S.isAdmin ? '<button type="button" class="btn danger" data-action="delete-prospect">Delete</button>' : ''}
+      <div class="hrow end">
+        ${id && S.isAdmin ? '<button type="button" class="btn btn-outline-danger" data-action="delete-prospect">Delete</button>' : ''}
         <span class="grow"></span>
-        <button type="button" class="btn" data-action="${id ? 'open-prospect' : 'close'}" data-id="${esc(id || '')}">Cancel</button>
-        <button class="btn primary">Save</button>
+        <button type="button" class="btn btn-outline-secondary" data-action="${id ? 'open-prospect' : 'close'}" data-id="${esc(id || '')}">Cancel</button>
+        <button class="btn btn-primary">Save</button>
       </div>
     </form>`);
 }
