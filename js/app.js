@@ -335,7 +335,7 @@ function itemCard(it, { showDate = false } = {}) {
   const where = schoolListLabel(it.schools);
   const meta = [showDate ? range : '', it.timeText, it.kind === 'event' ? where[0].toUpperCase() + where.slice(1) : '']
     .filter(Boolean).map(esc).join(' · ');
-  const canEdit = it.kind === 'visit' || S.isAdmin;
+  const canEdit = it.kind === 'visit' || S.isAdmin || canEditSchools(it.schools);
   const sources = it.source.split(/\s*;\s*/).filter((u) => /^https?:\/\//.test(u));
   const cls = CAT_CLASS[it.category] || 'cal';
   const isVisit = it.kind === 'visit';
@@ -532,6 +532,15 @@ function loadCalPrefs() {
     S.cal.filters.schools = new Set(mySchools());
   }
 }
+// Schools whose events this person may add or change: admins any; team leads their own.
+function editableSchools() {
+  if (S.isAdmin || (S.me?.is_team_lead && S.me.assignment === 'All Schools')) return SCHOOL_NAMES;
+  return S.me?.is_team_lead ? mySchools() : [];
+}
+const canEditSchools = (schools) => {
+  const ok = editableSchools();
+  return schools.length > 0 && schools.every((x) => ok.includes(x));
+};
 const sameSet = (a, b) => a.size === b.length && b.every((x) => a.has(x));
 const shadeSchools = () => (S.cal.filters.schools.size ? [...S.cal.filters.schools] : SCHOOL_NAMES);
 const filterCount = () => {
@@ -692,7 +701,10 @@ function renderCalendar() {
   view.innerHTML = `
     <div class="page-head">
       <h2>Calendar</h2>
-      <button class="btn primary small" data-action="new-visit">Add event</button>
+      <div class="row">
+        ${editableSchools().length ? '<button class="btn small" data-action="edit-event">Add school event</button>' : ''}
+        <button class="btn primary small" data-action="new-visit">Add event</button>
+      </div>
     </div>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Calendar view">
@@ -1016,6 +1028,9 @@ async function saveOutcome(form) {
 function eventForm(id) {
   const e = S.events.find((x) => x.id === id) || {};
   const picked = new Set(splitSchools(e.schools));
+  const allowed = editableSchools();
+  const choices = S.isAdmin ? SCHOOLS : SCHOOLS.filter((s) => allowed.includes(s.name));
+  if (!id && choices.length === 1) picked.add(choices[0].name);
   openDialog(`
     <form id="event-form" class="stack" data-id="${esc(id || '')}">
       <h3>${id ? 'Edit school event' : 'Add school event'}</h3>
@@ -1027,9 +1042,10 @@ function eventForm(id) {
       </div>
       <div>
         <div class="f-label">Schools
-          <span class="quick">${['All', 'City', 'County', 'None'].map((q) => `<button type="button" class="link" data-action="ev-quick" data-v="${q}">${q}</button>`).join('')}</span>
+          ${S.isAdmin ? `<span class="quick">${['All', 'City', 'County', 'None'].map((q) => `<button type="button" class="link" data-action="ev-quick" data-v="${q}">${q}</button>`).join('')}</span>` : ''}
         </div>
-        <div class="picker short">${SCHOOLS.map((s) => `
+        ${S.isAdmin ? '' : '<p class="muted small">As a team lead you can add events for your own school' + (choices.length > 1 ? 's' : '') + '.</p>'}
+        <div class="picker short">${choices.map((s) => `
           <label class="check"><input type="checkbox" name="school" value="${esc(s.name)}"${picked.has(s.name) ? ' checked' : ''}> ${esc(s.name)}</label>`).join('')}</div>
       </div>
       <div class="two">
@@ -1038,6 +1054,7 @@ function eventForm(id) {
       </div>
       <label>Note (optional) <input name="note" value="${esc(e.note)}"></label>
       <label>Source link (optional) <input name="source" value="${esc(e.source)}"></label>
+      ${e.created_by ? `<p class="faint small">Added by ${esc(e.created_by)}</p>` : ''}
       <p class="muted small">For home basketball games, end the location with "(home)" so the home games filter finds it.</p>
       <div class="row end">
         ${id ? '<button type="button" class="btn danger" data-action="delete-event">Delete</button>' : ''}
@@ -1053,6 +1070,7 @@ async function saveEvent(form) {
   const text = (k) => String(f.get(k) || '').trim();
   const schools = f.getAll('school');
   if (!schools.length) return toast('Pick at least one school.', true);
+  if (!canEditSchools(schools)) return toast('You can only add events for your own schools.', true);
   const districts = new Set(schools.map((s) => schoolByName(s).district));
   const end = text('end_date');
   const row = {
