@@ -15,7 +15,7 @@ export const mode = forceDemo ? 'demo' : configured ? 'supabase' : isLocal ? 'de
 const PRIMARY_KEY = { allowed_emails: 'email', app_settings: 'key', event_names: 'name', availability_status: 'leader_id' };
 const TABLES = [
   'allowed_emails', 'leaders', 'school_events', 'visits', 'availability', 'availability_status',
-  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history',
+  'event_names', 'app_settings', 'prospects', 'prospect_notes', 'prospect_history', 'access_requests',
 ];
 let sb = null;
 let demo = null;
@@ -146,6 +146,19 @@ function demoFunction(name, body) {
   throw new Error(`Unknown function ${name}`);
 }
 function demoRpc(name, args) {
+  if (name === 'request_access') {
+    demo.access_requests ||= [];
+    const email = String(args.p_email || '').trim().toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('That does not look like an email address.');
+    if (String(args.p_name || '').trim().length < 2) throw new Error('Please type your name.');
+    demo.access_requests = demo.access_requests.filter((r) => !(r.status === 'pending' && r.email === email));
+    demo.access_requests.push({
+      id: crypto.randomUUID(), name: String(args.p_name).trim(), email, phone: args.p_phone || null, note: args.p_note || null,
+      status: 'pending', created_at: new Date().toISOString(), decided_by: null, decided_at: null,
+    });
+    saveDemo();
+    return 'requested';
+  }
   if (name === 'add_prospect_to_roster') {
     const p = demo.prospects.find((x) => x.id === args.p_id);
     const [first, ...rest] = p.name.trim().split(/\s+/);
@@ -185,6 +198,7 @@ export async function list(table) {
 }
 export async function insert(table, rows) {
   if (mode === 'demo') {
+    demo[table] ||= [];
     const added = rows.map((r) => ({ id: crypto.randomUUID(), ...r }));
     demo[table].push(...added);
     saveDemo();
@@ -207,7 +221,7 @@ export async function upsert(table, rows) {
 }
 export async function update(table, match, patch) {
   if (mode === 'demo') {
-    demo[table].forEach((row) => { if (matches(row, match)) Object.assign(row, patch); });
+    (demo[table] || []).forEach((row) => { if (matches(row, match)) Object.assign(row, patch); });
     saveDemo();
     return;
   }

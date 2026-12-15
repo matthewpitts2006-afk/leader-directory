@@ -3,7 +3,7 @@ import {
   CAT_CLASS, LAST_DAY_FALLBACK, EVENING_START, esc, toDate, toIso, addDays, todayIso, fmtDate, weekdayName,
   parseTime, fmtTime, weeklyDates, schoolListLabel, downloadIcs, googleCalUrl,
   GROUPS, SITES, TEAMS, ONBOARDING_TAG, DEFAULT_SEMESTER_STARTS,
-  normEmail, sameEmail, rosterFor, suggestLeaders,
+  normEmail, sameEmail, rosterFor, suggestLeaders, localDay,
 } from './util.js';
 import * as db from './data.js';
 import { ctx } from './ctx.js';
@@ -86,7 +86,36 @@ function showWelcome(state, extra = '') {
         <button class="btn primary" type="submit">Sign in</button>
         <p class="muted small">Only approved leaders can sign in. Forgot your password? Ask an admin for a new temporary one.</p>
         <p class="error" id="signin-msg" hidden></p>
+      </form>
+      <hr>
+      <p><strong>New here?</strong> Ask for an account and an admin will set you up.</p>
+      <button class="btn" type="button" data-action="show-request">Request access</button>`;
+  } else if (state === 'request') {
+    body.innerHTML = `
+      <form id="request-access" class="stack">
+        <p><strong>Request access</strong></p>
+        <p class="muted small">An admin will check your request and send you a temporary password, usually by text.</p>
+        <label>Your full name
+          <input name="name" required minlength="2" maxlength="100" autocomplete="name">
+        </label>
+        <label>Email you'll sign in with
+          <input type="email" name="email" required maxlength="200" autocomplete="email" inputmode="email" placeholder="you@example.com">
+        </label>
+        <label>Phone, so the admin can text you <span class="faint">(optional)</span>
+          <input type="tel" name="phone" maxlength="40" autocomplete="tel" inputmode="tel">
+        </label>
+        <label>Your school or team <span class="faint">(optional)</span>
+          <input name="note" maxlength="500" placeholder="e.g. Team lead at Central">
+        </label>
+        <button class="btn primary" type="submit">Send request</button>
+        <button class="btn" type="button" data-action="show-signin">Back to sign in</button>
+        <p class="error" id="request-msg" hidden></p>
       </form>`;
+  } else if (state === 'requested') {
+    body.innerHTML = `
+      <p><strong>Request sent.</strong></p>
+      <p class="muted">An admin will look at it soon and send you a temporary password. Then come back here and sign in.</p>
+      <button class="btn" data-action="show-signin">Back to sign in</button>`;
   } else if (state === 'newpass') {
     body.innerHTML = `
       <form id="newpass" class="stack">
@@ -168,8 +197,10 @@ async function boot() {
 const TABLE_KEY = {
   leaders: 'leaders', school_events: 'events', visits: 'visits', allowed_emails: 'allowed',
   availability: 'availability', availability_status: 'availStatus', event_names: 'eventNames',
-  prospects: 'prospects', prospect_notes: 'notes', prospect_history: 'history',
+  prospects: 'prospects', prospect_notes: 'notes', prospect_history: 'history', access_requests: 'requests',
 };
+// Tables only admins can read.
+const ADMIN_TABLES = ['allowed_emails', 'access_requests'];
 async function fetchTable(table) {
   if (table === 'app_settings') {
     S.settings = Object.fromEntries((await db.list('app_settings')).map((r) => [r.key, r.value]));
@@ -181,12 +212,22 @@ async function fetchTable(table) {
 }
 async function loadAll() {
   // Admins also need the account list, to show who is linked to which roster entry.
-  const tables = [...Object.keys(TABLE_KEY).filter((t) => t !== 'allowed_emails' || S.isAdmin), 'app_settings'];
-  await Promise.all(tables.map(fetchTable));
+  const tables = [...Object.keys(TABLE_KEY).filter((t) => !ADMIN_TABLES.includes(t) || S.isAdmin), 'app_settings'];
+  await Promise.all(tables.map((t) => (t === 'access_requests' ? fetchTable(t).catch(() => { S.requests = []; }) : fetchTable(t))));
+  updateBadges();
 }
 async function reload(...tables) {
   await Promise.all(tables.map(fetchTable));
+  updateBadges();
   route();
+}
+const pendingRequests = () => (S.requests || []).filter((r) => r.status === 'pending');
+// A count on the More tab when admins have access requests waiting.
+function updateBadges() {
+  const tab = $('.tabs a[data-tab="more"]');
+  if (!tab) return;
+  const n = S.isAdmin ? pendingRequests().length : 0;
+  tab.innerHTML = `More${n ? ` <span class="badge warn" aria-label="${n} waiting">${n}</span>` : ''}`;
 }
 
 const splitSchools = (text) => String(text || '').split('|').map((s) => s.trim()).filter(Boolean);
@@ -1048,6 +1089,53 @@ async function linkLeader(email, leaderId) {
   await db.update('leaders', { id: leaderId }, { email });
 }
 
+// ---- access requests from the sign-in page
+
+// Roster entries whose name matches the name typed on a request, best first.
+function leadersNamed(name) {
+  const words = normEmail(name).replace(/[^a-z ]/g, ' ').split(/\s+/).filter((w) => w.length >= 2);
+  if (!words.length) return [];
+  const clean = (v) => String(v ?? '').toLowerCase().replace(/[^a-z]/g, '');
+  return S.leaders.map((l) => {
+    const first = clean(l.first);
+    const last = clean(l.last);
+    const score = (last && words.includes(last) ? 2 : 0) + (first && words.includes(first) ? 1 : 0);
+    return { l, score };
+  }).filter((x) => x.score >= 2).sort((a, b) => b.score - a.score).map((x) => x.l);
+}
+
+function requestRow(r) {
+  const byName = leadersNamed(r.name);
+  const best = byName[0] || suggestLeaders(r.email, S.leaders)[0];
+  const options = rosterOptions(r.email, best?.id || '', 'Not on the roster / decide later');
+  return `
+    <li class="person account">
+      <div class="p-main">
+        <div class="p-name">${esc(r.name)} <span class="badge warn">Waiting</span></div>
+        <div class="p-sub">${esc(r.email)}${r.phone ? ` · <a href="tel:${esc(r.phone)}">${esc(r.phone)}</a>` : ''}</div>
+        ${r.note ? `<div class="p-sub">${esc(r.note)}</div>` : ''}
+        <div class="faint small">Asked ${esc(fmtDate(localDay(r.created_at), { weekday: 'short', month: 'short', day: 'numeric' }))}</div>
+        <label class="small">Who is this on the roster?
+          <select data-request-leader="${esc(r.id)}">${options}</select>
+        </label>
+      </div>
+      <div class="p-actions">
+        <button class="pill" data-action="approve-request" data-id="${esc(r.id)}">Approve</button>
+        <button class="pill" data-action="decline-request" data-id="${esc(r.id)}">Decline</button>
+      </div>
+    </li>`;
+}
+
+function requestsSection() {
+  const list = pendingRequests().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return `
+    <h4>Access requests <span class="count">${list.length}</span></h4>
+    ${list.length
+      ? `<p class="muted small">People who asked for an account from the sign-in page. Approving creates their account, links it to the roster entry you pick, and shows a temporary password to text them.</p>
+         <ul class="people">${list.map(requestRow).join('')}</ul>`
+      : '<p class="faint small">No one is waiting. New leaders can tap <strong>Request access</strong> on the sign-in page.</p>'}`;
+}
+
 function renderMore() {
   const starts = S.settings.semester_starts || DEFAULT_SEMESTER_STARTS;
   const md = '(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])';
@@ -1068,6 +1156,7 @@ function renderMore() {
         </div>
         <p class="muted small">To change a leader or their tags, tap Edit next to their name on the Roster. To change a school event, open it on the Calendar and tap Edit.</p>
 
+        ${requestsSection()}
         <h4>Accounts <span class="count">${S.allowed.length}</span></h4>
         <p class="muted small">Only these emails can sign in. Creating an account shows you a temporary password once, for you to pass on. The leader chooses their own password the first time they sign in.</p>
         <p class="muted small">Link each account to its roster entry. That is how the app knows who is signed in: a team lead can edit their team's availability only once their account is linked.</p>
@@ -1251,6 +1340,41 @@ const actions = {
     await db.callFunction('admin-users', { action: 'remove', email: el.dataset.email });
     await reload('allowed_emails');
   },
+  'show-request': () => showWelcome('request'),
+  'show-signin': () => showWelcome('signin'),
+  'approve-request': async (el) => {
+    const r = pendingRequests().find((x) => x.id === el.dataset.id);
+    if (!r) return;
+    const select = $$('select[data-request-leader]').find((x) => x.dataset.requestLeader === r.id);
+    const target = S.leaders.find((l) => l.id === select?.value);
+    const exists = S.allowed.some((a) => sameEmail(a.email, r.email));
+    const lines = [`Approve ${r.name} (${r.email})?`];
+    lines.push(exists ? 'This email already has an account, so they get a new temporary password.' : 'This creates their account with a temporary password.');
+    if (target) lines.push(`Their account will be linked to ${target.name} (${target.assignment}) on the roster.`);
+    if (target?.email && !sameEmail(target.email, r.email)) lines.push(`This replaces ${target.email} on that roster entry.`);
+    if (!confirm(lines.join('\n\n'))) return;
+    el.disabled = true;
+    try {
+      const out = await db.callFunction('admin-users', { action: 'set-temp-password', email: r.email, create: true });
+      let linkMsg = '';
+      if (target) {
+        try { await linkLeader(r.email, target.id); } catch (err) { linkMsg = `Account created, but linking to the roster failed: ${errText(err)}`; }
+      }
+      await db.update('access_requests', { id: r.id }, { status: 'approved', decided_by: S.email, decided_at: new Date().toISOString() });
+      await reload('allowed_emails', 'leaders', 'access_requests');
+      showTempPassword(r.email, out.temp_password);
+      if (linkMsg) toast(linkMsg, true);
+    } finally {
+      el.disabled = false;
+    }
+  },
+  'decline-request': async (el) => {
+    const r = pendingRequests().find((x) => x.id === el.dataset.id);
+    if (!r || !confirm(`Decline ${r.name} (${r.email})? They are not told; they can ask again later.`)) return;
+    await db.update('access_requests', { id: r.id }, { status: 'declined', decided_by: S.email, decided_at: new Date().toISOString() });
+    toast('Declined');
+    await reload('access_requests');
+  },
   'link-leader': async (el) => {
     const email = el.dataset.email;
     const select = $$('select[data-link-for]').find((x) => x.dataset.linkFor === email);
@@ -1305,6 +1429,21 @@ document.addEventListener('click', async (e) => {
 });
 
 const submits = {
+  'request-access': async (form) => {
+    const f = new FormData(form);
+    const msg = $('#request-msg');
+    msg.hidden = true;
+    try {
+      await db.rpc('request_access', {
+        p_name: String(f.get('name') || ''), p_email: String(f.get('email') || ''),
+        p_phone: String(f.get('phone') || ''), p_note: String(f.get('note') || ''),
+      });
+      showWelcome('requested');
+    } catch (err) {
+      msg.textContent = `Could not send your request. ${errText(err)}`;
+      msg.hidden = false;
+    }
+  },
   signin: async (form) => {
     const f = new FormData(form);
     const msg = $('#signin-msg');

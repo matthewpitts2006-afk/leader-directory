@@ -326,3 +326,4 @@ details.sub form { margin-top: 10px; }
 .link-row { margin-top: 6px; flex-wrap: nowrap; }
 .link-row select { padding: 6px 8px; font-size: 0.9rem; }
 .account .p-sub .link { padding: 0 4px; }
+#welcome-body hr { border: 0; border-top: 1px solid var(--line); margin: 20px 0 12px; }
