@@ -3,6 +3,7 @@ import {
   CAT_CLASS, LAST_DAY_FALLBACK, EVENING_START, esc, toDate, toIso, addDays, todayIso, fmtDate, weekdayName,
   parseTime, fmtTime, weeklyDates, schoolListLabel, downloadIcs, googleCalUrl,
   GROUPS, SITES, TEAMS, ONBOARDING_TAG, DEFAULT_SEMESTER_STARTS,
+  normEmail, sameEmail, rosterFor, suggestLeaders,
 } from './util.js';
 import * as db from './data.js';
 import { ctx } from './ctx.js';
@@ -126,7 +127,7 @@ async function handleUser(email) {
   if (!email) return showWelcome('signin');
   showWelcome('loading');
   try {
-    const mine = (await db.list('allowed_emails')).find((r) => r.email.toLowerCase() === email.toLowerCase());
+    const mine = (await db.list('allowed_emails')).find((r) => sameEmail(r.email, email));
     if (!mine) return showWelcome('denied', email);
     S.isAdmin = !!mine.is_admin;
     if (mine.must_change_password) return showWelcome('newpass');
@@ -176,10 +177,12 @@ async function fetchTable(table) {
   }
   S[TABLE_KEY[table]] = await db.list(table);
   if (table === 'school_events') indexBlocked();
-  if (table === 'leaders') S.me = S.leaders.find((l) => l.email && l.email.toLowerCase() === S.email.toLowerCase()) || null;
+  if (table === 'leaders') S.me = rosterFor(S.email, S.leaders);
 }
 async function loadAll() {
-  await Promise.all([...Object.keys(TABLE_KEY).filter((t) => t !== 'allowed_emails'), 'app_settings'].map(fetchTable));
+  // Admins also need the account list, to show who is linked to which roster entry.
+  const tables = [...Object.keys(TABLE_KEY).filter((t) => t !== 'allowed_emails' || S.isAdmin), 'app_settings'];
+  await Promise.all(tables.map(fetchTable));
 }
 async function reload(...tables) {
   await Promise.all(tables.map(fetchTable));
@@ -430,6 +433,9 @@ async function saveLeader(form) {
     email: text('email') || null, is_team_lead: f.has('is_team_lead'),
     tags: [...new Set([...f.getAll('tag'), text('new_tag')].filter(Boolean))],
   };
+  row.email = row.email ? normEmail(row.email) : null;
+  const clash = row.email && S.leaders.find((l) => l.id !== form.dataset.id && sameEmail(l.email, row.email));
+  if (clash) throw new Error(`${row.email} is already on ${clash.name}'s roster entry. Each email can be on only one entry; remove it there first.`);
   if (form.dataset.id) await db.update('leaders', { id: form.dataset.id }, row);
   else await db.insert('leaders', [row]);
   closeDialog();
@@ -971,6 +977,77 @@ async function saveEvent(form) {
 
 // ------------------------------------------------------------------ more / about / admin
 
+// ---- accounts <-> roster entries
+
+// <option>s for picking a roster entry: likely matches for the email first.
+function rosterOptions(email, selected, blank = 'Not linked yet') {
+  const sugg = email ? suggestLeaders(email, S.leaders) : [];
+  const ids = new Set(sugg.map((l) => l.id));
+  const row = (l) => {
+    const owner = l.email && !sameEmail(l.email, email) ? ` (now linked to ${l.email})` : '';
+    return `<option value="${esc(l.id)}"${l.id === selected ? ' selected' : ''}>${esc(l.name)} · ${esc(l.assignment)}${esc(owner)}</option>`;
+  };
+  const rest = sortLeaders(S.leaders.filter((l) => !ids.has(l.id))).sort((a, b) => a.name.localeCompare(b.name));
+  return `<option value="">${esc(blank)}</option>
+    ${sugg.length ? `<optgroup label="Likely matches">${sugg.map(row).join('')}</optgroup>` : ''}
+    <optgroup label="${sugg.length ? 'Everyone else' : 'Roster'}">${rest.map(row).join('')}</optgroup>`;
+}
+
+function accountRow(a) {
+  const self = sameEmail(a.email, S.email);
+  const linked = rosterFor(a.email, S.leaders);
+  const link = linked
+    ? `<div class="p-sub">Roster: <strong>${esc(linked.name)}</strong> · ${esc(linked.assignment)}${linked.is_team_lead ? ' · Team lead' : ''}
+         <button class="link" data-action="unlink-leader" data-email="${esc(a.email)}">Unlink</button></div>`
+    : `<div class="row link-row">
+         <select aria-label="Roster entry for ${esc(a.email)}" data-link-for="${esc(a.email)}">${rosterOptions(a.email, suggestLeaders(a.email, S.leaders)[0]?.id || '')}</select>
+         <button class="pill" data-action="link-leader" data-email="${esc(a.email)}">Link</button>
+       </div>`;
+  return `
+    <li class="person account">
+      <div class="p-main">
+        <div class="p-name">${esc(a.email)}${a.is_admin ? ' <span class="badge lead">Admin</span>' : ''}${self ? ' <span class="faint small">You</span>' : ''}${linked ? '' : ' <span class="badge warn">Not linked</span>'}</div>
+        ${a.must_change_password ? '<div class="p-sub">Has a temporary password</div>' : ''}
+        ${link}
+      </div>
+      <div class="p-actions">${self ? '' : `
+        <button class="pill" data-action="reset-password" data-email="${esc(a.email)}">Reset password</button>
+        <button class="pill" data-action="toggle-admin" data-email="${esc(a.email)}">${a.is_admin ? 'Remove admin' : 'Make admin'}</button>
+        <button class="pill" data-action="unapprove" data-email="${esc(a.email)}">Remove</button>`}</div>
+    </li>`;
+}
+
+// Team leads who cannot edit their team's availability yet, and why.
+function leadProblems() {
+  const accounts = new Set(S.allowed.map((a) => normEmail(a.email)));
+  return sortLeaders(S.leaders.filter((l) => l.is_team_lead && TEAMS.includes(l.assignment))).flatMap((l) => {
+    if (!l.email) return [{ l, why: 'no account linked to their roster entry' }];
+    if (S.isAdmin && S.allowed.length && !accounts.has(normEmail(l.email))) return [{ l, why: `${l.email} has no account` }];
+    return [];
+  });
+}
+function leadProblemsNote() {
+  const list = leadProblems();
+  if (!list.length) return '';
+  return `
+    <div class="note warn">
+      <strong>${list.length} team lead${list.length === 1 ? '' : 's'} can't edit availability yet</strong>
+      <ul>${list.map((p) => `<li>${esc(p.l.name)} (${esc(p.l.assignment)}): ${esc(p.why)}</li>`).join('')}</ul>
+      Create their account, or link an existing one below.
+    </div>`;
+}
+
+// Puts this sign-in email on one roster entry, removing it from any other entry first.
+async function linkLeader(email, leaderId) {
+  email = normEmail(email);
+  const target = S.leaders.find((l) => l.id === leaderId);
+  if (!target) throw new Error('Pick a roster entry first.');
+  if (sameEmail(target.email, email)) return;
+  const others = S.leaders.filter((l) => l.id !== leaderId && sameEmail(l.email, email));
+  for (const l of others) await db.update('leaders', { id: l.id }, { email: null });
+  await db.update('leaders', { id: leaderId }, { email });
+}
+
 function renderMore() {
   const starts = S.settings.semester_starts || DEFAULT_SEMESTER_STARTS;
   const md = '(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])';
@@ -993,24 +1070,18 @@ function renderMore() {
 
         <h4>Accounts <span class="count">${S.allowed.length}</span></h4>
         <p class="muted small">Only these emails can sign in. Creating an account shows you a temporary password once, for you to pass on. The leader chooses their own password the first time they sign in.</p>
-        <form id="allow-form" class="row">
-          <input class="grow" type="email" name="email" required placeholder="new.leader@example.com" aria-label="Email for the new account">
-          <label class="check"><input type="checkbox" name="is_admin"> Admin</label>
-          <button class="btn primary">Create account</button>
+        <p class="muted small">Link each account to its roster entry. That is how the app knows who is signed in: a team lead can edit their team's availability only once their account is linked.</p>
+        ${leadProblemsNote()}
+        <form id="allow-form" class="stack">
+          <div class="row">
+            <input class="grow" type="email" name="email" required placeholder="new.leader@example.com" aria-label="Email for the new account">
+            <label class="check"><input type="checkbox" name="is_admin"> Admin</label>
+          </div>
+          <label>Who is this on the roster? <select name="leader_id">${rosterOptions('', '', 'Not on the roster / decide later')}</select></label>
+          <div><button class="btn primary">Create account</button></div>
         </form>
         <ul class="people">
-          ${[...S.allowed].sort((a, b) => a.email.localeCompare(b.email)).map((a) => {
-            const self = a.email.toLowerCase() === S.email.toLowerCase();
-            return `
-            <li class="person">
-              <div class="p-main"><div class="p-name">${esc(a.email)}${a.is_admin ? ' <span class="badge lead">Admin</span>' : ''}${self ? ' <span class="faint small">You</span>' : ''}</div>
-                ${a.must_change_password ? '<div class="p-sub">Has a temporary password</div>' : ''}</div>
-              <div class="p-actions">${self ? '' : `
-                <button class="pill" data-action="reset-password" data-email="${esc(a.email)}">Reset password</button>
-                <button class="pill" data-action="toggle-admin" data-email="${esc(a.email)}">${a.is_admin ? 'Remove admin' : 'Make admin'}</button>
-                <button class="pill" data-action="unapprove" data-email="${esc(a.email)}">Remove</button>`}</div>
-            </li>`;
-          }).join('')}
+          ${[...S.allowed].sort((a, b) => a.email.localeCompare(b.email)).map(accountRow).join('')}
         </ul>
 
         <h4>Saved event names</h4>
@@ -1180,6 +1251,28 @@ const actions = {
     await db.callFunction('admin-users', { action: 'remove', email: el.dataset.email });
     await reload('allowed_emails');
   },
+  'link-leader': async (el) => {
+    const email = el.dataset.email;
+    const select = $$('select[data-link-for]').find((x) => x.dataset.linkFor === email);
+    const target = S.leaders.find((l) => l.id === select?.value);
+    if (!target) return toast('Pick who this is on the roster first.', true);
+    const current = rosterFor(email, S.leaders);
+    const lines = [`Link ${email} to ${target.name} (${target.assignment})?`];
+    if (target.email && !sameEmail(target.email, email)) lines.push(`This replaces ${target.email} on ${target.name}'s roster entry.`);
+    if (current) lines.push(`It will be removed from ${current.name}'s entry.`);
+    lines.push('The roster entry\'s email becomes this sign-in email.');
+    if (!confirm(lines.join('\n\n'))) return;
+    await linkLeader(email, target.id);
+    toast(`Linked to ${target.name}`);
+    await reload('leaders');
+  },
+  'unlink-leader': async (el) => {
+    const linked = rosterFor(el.dataset.email, S.leaders);
+    if (!linked || !confirm(`Unlink ${el.dataset.email} from ${linked.name}? Their roster entry will have no email, so they won't get onboarding emails${linked.is_team_lead ? ' and can\'t edit their team\'s availability' : ''}.`)) return;
+    await db.update('leaders', { id: linked.id }, { email: null });
+    toast('Unlinked');
+    await reload('leaders');
+  },
   'reset-password': async (el) => {
     const email = el.dataset.email;
     if (!confirm(`Give ${email} a new temporary password? Their current password stops working.`)) return;
@@ -1251,10 +1344,19 @@ const submits = {
     const f = new FormData(form);
     const email = String(f.get('email')).trim().toLowerCase();
     if (S.allowed.some((a) => a.email.toLowerCase() === email)) return toast('That email already has an account. Use Reset password instead.', true);
+    const leaderId = String(f.get('leader_id') || '');
+    const target = S.leaders.find((l) => l.id === leaderId);
+    if (target?.email && !sameEmail(target.email, email)
+      && !confirm(`${target.name}'s roster entry has ${target.email}. Replace it with ${email}?`)) return;
     const out = await db.callFunction('admin-users', { action: 'set-temp-password', email, is_admin: f.has('is_admin'), create: true });
+    let linkMsg = '';
+    if (target) {
+      try { await linkLeader(email, target.id); } catch (err) { linkMsg = ` Account created, but linking to the roster failed: ${errText(err)}`; }
+    }
     form.reset();
-    await reload('allowed_emails');
+    await reload('allowed_emails', 'leaders');
     showTempPassword(email, out.temp_password);
+    if (linkMsg) toast(linkMsg, true);
   },
   'semester-form': async (form) => {
     const f = new FormData(form);
@@ -1283,6 +1385,14 @@ document.addEventListener('submit', async (e) => {
 document.addEventListener('input', (e) => {
   const t = e.target;
   if (t.id === 'roster-q') return filterRoster(t.value);
+  if (t.closest('#allow-form') && t.name === 'email') {
+    // Put likely roster matches for the typed email at the top of the picker.
+    const select = t.form.elements.leader_id;
+    const keep = select.value;
+    const best = suggestLeaders(t.value, S.leaders)[0];
+    select.innerHTML = rosterOptions(t.value, keep || best?.id || '', 'Not on the roster / decide later');
+    return;
+  }
   if (t.closest('#outcome-form')) {
     if (t.name === 'status') $('#went-wrap').hidden = t.value !== 'completed';
     return;
@@ -1309,5 +1419,5 @@ document.addEventListener('visibilitychange', async () => {
   } catch { /* offline; keep what we have */ }
 });
 
-Object.assign(ctx, { S, db, $, $$, view, toast, openDialog, closeDialog, reload, route, opts, sortLeaders, desktop });
+Object.assign(ctx, { S, db, $, $$, view, toast, openDialog, closeDialog, reload, route, opts, sortLeaders, desktop, leadProblems });
 boot();

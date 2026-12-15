@@ -66,7 +66,27 @@ export function render(team) {
         }).join('') || '<li class="muted">No leaders on this team yet.</li>'}
       </ul>
     </section>
-    ${!S.me && !S.isAdmin ? '<p class="muted small">Team leads: if you cannot edit your team, ask an admin to put your sign-in email on your roster entry.</p>' : ''}`;
+    ${linkNote(team)}`;
+}
+
+// Why a team lead cannot edit: their sign-in is not linked to their roster entry.
+function linkNote(team) {
+  const { S } = ctx;
+  if (S.isAdmin) {
+    const list = ctx.leadProblems();
+    if (!list.length) return '';
+    const here = list.filter((p) => p.l.assignment === team);
+    return `
+      <div class="note warn">
+        <strong>${list.length} team lead${list.length === 1 ? '' : 's'} can't edit availability yet${here.length ? `, including ${esc(here.map((p) => p.l.name).join(' and '))} on this team` : ''}.</strong>
+        <ul>${list.map((p) => `<li>${esc(p.l.name)} (${esc(p.l.assignment)}): ${esc(p.why)}</li>`).join('')}</ul>
+        Fix this under <a href="#/more">More &gt; Accounts</a> by linking each lead's account to their roster entry.
+      </div>`;
+  }
+  if (!S.me) {
+    return `<p class="note warn">Your sign-in (${esc(S.email)}) isn't linked to your roster entry yet, so the app doesn't know which leader you are. If you are a team lead, ask an admin to link your account under More &gt; Accounts; then you can edit your team's availability here.</p>`;
+  }
+  return '';
 }
 
 const blockRow = (b = {}) => `

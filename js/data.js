@@ -137,7 +137,12 @@ function demoFunction(name, body) {
     saveDemo();
     return { temp_password: 'Demo-Temp-1234' };
   }
-  if (name === 'onboarding-email') return { sent: 0, message: 'Demo mode: no email is sent from this computer.' };
+  if (name === 'onboarding-email') {
+    if (body?.kind === 'status') {
+      return { configured: false, sender: null, message: 'Demo mode: email is never sent from this computer. On the real site this shows whether the Gmail secrets are set up.' };
+    }
+    return { sent: 0, message: 'Demo mode: no email is sent from this computer.' };
+  }
   throw new Error(`Unknown function ${name}`);
 }
 function demoRpc(name, args) {

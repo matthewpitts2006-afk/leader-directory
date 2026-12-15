@@ -3,13 +3,16 @@
 //   kind "stall"  : the daily summary of stalled prospects, to leaders tagged "Onboarding Team"
 //   kind "export" : the Monday CSV of everyone removed from the pipeline, to the admins
 //
+//   kind "status" : admins only; reports whether sending is set up. Sends nothing.
+//
 // Scheduled runs (see supabase/cron.sql) only send around 7:30 AM Central, and at
-// most once a day per kind. A signed-in admin can also call it from the app as a
-// test; a test goes to that admin's own email only.
+// most once a day per kind; a failed scheduled run is recorded in email_log as
+// "Failed: ...". A signed-in admin can also call it from the app as a test; a
+// test goes to that admin's own email only, and a failure comes back as an error.
 //
 // Secrets, set by the owner in the Supabase dashboard (never in code or chat):
 //   GMAIL_USER          the Gmail address to send from
-//   GMAIL_APP_PASSWORD  a Gmail App Password for that account
+//   GMAIL_APP_PASSWORD  a Gmail App Password for that account (spaces are ignored)
 //
 // Deploy with "Verify JWT" turned OFF; this function checks the caller itself.
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -42,6 +45,44 @@ function central(at: Date | string = new Date()) {
 const dayDiff = (from: string, to: string) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
 const html = (v: unknown) =>
   String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
+// Reads the two Gmail secrets. Google shows App Passwords in groups of four with
+// spaces; those spaces are removed here.
+function gmailConfig() {
+  const user = (Deno.env.get("GMAIL_USER") || "").trim();
+  const pass = (Deno.env.get("GMAIL_APP_PASSWORD") || "").replace(/\s+/g, "");
+  const missing = [!user && "GMAIL_USER", !pass && "GMAIL_APP_PASSWORD"].filter(Boolean) as string[];
+  let problem = "";
+  if (missing.length) {
+    problem = `Email is not set up yet: the ${missing.join(" and ")} secret${missing.length > 1 ? "s are" : " is"} missing. ` +
+      "Add them in Supabase under Edge Functions > Secrets (see the README).";
+  } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(user)) {
+    problem = "The GMAIL_USER secret is not a full email address. Set it to the whole Gmail address, like name@gmail.com.";
+  } else if (pass.length !== 16) {
+    problem = `The GMAIL_APP_PASSWORD secret has ${pass.length} characters, but a Gmail App Password has 16. ` +
+      "Paste the 16-letter App Password from myaccount.google.com/apppasswords (not your normal Google password).";
+  }
+  return { user, pass, problem };
+}
+
+// Turns a mail error into a sentence the owner can act on.
+function mailError(e: unknown): string {
+  const err = e as { code?: string; responseCode?: number; response?: string; message?: string };
+  const text = `${err?.code || ""} ${err?.responseCode || ""} ${err?.response || ""} ${err?.message || ""}`;
+  if (err?.code === "EAUTH" || err?.responseCode === 535 || /\b535\b/.test(text)) {
+    return "Gmail rejected the sign-in (535). Check that GMAIL_USER is the full Gmail address and that GMAIL_APP_PASSWORD " +
+      "is a current 16-letter App Password for that same account, not the normal Google password.";
+  }
+  if (err?.responseCode === 534 || /\b534\b/.test(text)) {
+    return "Gmail requires an App Password (534). Turn on 2-Step Verification for the Google account, create an App Password " +
+      "at myaccount.google.com/apppasswords, and put it in the GMAIL_APP_PASSWORD secret.";
+  }
+  if (/ETIMEDOUT|ECONNECTION|ECONNREFUSED|ECONNRESET|ESOCKET|EDNS|ENOTFOUND|timeout|timed out/i.test(text)) {
+    return "Could not connect to Gmail (smtp.gmail.com, port 465). This is usually temporary; try again in a few minutes. " +
+      `Details: ${err?.message || err?.code || "connection error"}`;
+  }
+  return `Sending failed: ${err?.message || String(e)}`;
+}
+
 const csvCell = (v: unknown) => {
   let s = String(v ?? "");
   if (/^[=+@\t]/.test(s)) s = `'${s}`; // keep spreadsheets from treating text as a formula
@@ -51,12 +92,14 @@ const csvCell = (v: unknown) => {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
+  // Set once a scheduled run has claimed today's email_log row, so a failure can be recorded there.
+  let logFailure: ((msg: string) => Promise<unknown>) | null = null;
   try {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const body = await req.json().catch(() => ({}));
-    const kind = body.kind === "export" ? "export" : "stall";
+    const kind = body.kind === "export" ? "export" : body.kind === "status" ? "status" : "stall";
     const today = central();
 
     // A signed-in admin means "test": send to them only, right now.
@@ -71,6 +114,24 @@ Deno.serve(async (req) => {
       }
     }
 
+    if (kind === "status") {
+      if (!tester) return json({ error: "Only an admin can check email settings." }, 403);
+      const cfg = gmailConfig();
+      if (cfg.problem) return json({ configured: false, sender: cfg.user || null, message: cfg.problem });
+      // Sign in to Gmail without sending anything, to catch a wrong App Password early.
+      try {
+        const probe = nodemailer.createTransport({
+          host: "smtp.gmail.com", port: 465, secure: true, auth: { user: cfg.user, pass: cfg.pass },
+          connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 15000,
+        });
+        await probe.verify();
+        probe.close();
+      } catch (e) {
+        return json({ configured: false, sender: cfg.user, message: mailError(e) });
+      }
+      return json({ configured: true, sender: cfg.user, message: `Ready: emails are sent from ${cfg.user}.` });
+    }
+
     if (!tester) {
       // Scheduled run. Anyone can reach this address, so it only ever does the
       // one planned send: in the 7 AM Central hour, once per day per kind.
@@ -78,20 +139,37 @@ Deno.serve(async (req) => {
       if (kind === "export" && today.weekday !== "Mon") return json({ sent: 0, message: "The export only goes out on Mondays." });
       const { error } = await db.from("email_log").insert({ kind, sent_on: today.date, detail: "started" });
       if (error) return json({ sent: 0, message: "Already handled today." });
+      logFailure = async (msg: string) => {
+        await db.from("email_log").update({ recipients: 0, detail: `Failed: ${msg}` }).eq("kind", kind).eq("sent_on", today.date);
+      };
     }
     const finish = async (recipients: number, detail: string) => {
       if (!tester) await db.from("email_log").update({ recipients, detail }).eq("kind", kind).eq("sent_on", today.date);
       return json({ sent: recipients, message: detail });
     };
+    // A failure: an error for a test (so the app shows it), a "Failed: ..." log row for a scheduled run.
+    const fail = async (msg: string) => {
+      if (tester) return json({ error: msg }, 502);
+      await logFailure?.(msg);
+      return json({ sent: 0, message: `Failed: ${msg}` });
+    };
 
-    const user = Deno.env.get("GMAIL_USER");
-    const pass = Deno.env.get("GMAIL_APP_PASSWORD");
-    if (!user || !pass) {
-      return await finish(0, "Email is not set up yet: add the GMAIL_USER and GMAIL_APP_PASSWORD secrets in Supabase (see the README).");
-    }
+    const cfg = gmailConfig();
+    if (cfg.problem) return await fail(cfg.problem);
     // Gmail over port 465 (TLS from the start). Supabase blocks ports 25 and 587.
-    const mailer = nodemailer.createTransport({ host: "smtp.gmail.com", port: 465, secure: true, auth: { user, pass } });
-    const from = `"Leader Directory" <${user}>`;
+    const mailer = nodemailer.createTransport({
+      host: "smtp.gmail.com", port: 465, secure: true, auth: { user: cfg.user, pass: cfg.pass },
+      connectionTimeout: 10000, greetingTimeout: 10000, socketTimeout: 20000,
+    });
+    const send = async (message: Record<string, unknown>) => {
+      try {
+        await mailer.sendMail(message);
+        return null;
+      } catch (e) {
+        return mailError(e);
+      }
+    };
+    const from = `"Leader Directory" <${cfg.user}>`;
 
     const { data: prospects, error: pErr } = await db.from("prospects").select("*");
     if (pErr) throw pErr;
@@ -134,11 +212,12 @@ Deno.serve(async (req) => {
           <tr style="background:#eef2f6"><th align="left">Name</th><th align="left">Stage</th><th align="left">Days stalled</th><th align="left">Points of contact</th><th align="left">Latest note</th></tr>
           ${rows.map((r) => `<tr><td>${html(r.name)}</td><td>${html(r.stage)}</td><td>${r.days}</td><td>${html(r.contacts)}</td><td>${html(r.note)}</td></tr>`).join("")}
         </table>` : `<p>${html(text)}</p>`;
-      await mailer.sendMail({
+      const stallError = await send({
         from, to, subject,
         text: `Stalled prospects as of ${today.date}\n\n${text}\n\nOpen the Onboarding page in the Leader Directory to update them.`,
         html: `<p style="font-family:sans-serif">Stalled prospects as of ${today.date}</p>${table}<p style="font-family:sans-serif;color:#555">Open the Onboarding page in the Leader Directory to update them.</p>`,
       });
+      if (stallError) return await fail(stallError);
       return await finish(to.length, tester ? `Test reminder sent to ${tester}.` : `Reminder sent to ${to.length} people.`);
     }
 
@@ -159,14 +238,17 @@ Deno.serve(async (req) => {
     const summary = `Released: ${count((p) => p.status === "released")}\n` +
       `Holding, Next Semester: ${count((p) => p.holding_list === "Next Semester")}\n` +
       `Holding, Keep in Mind: ${count((p) => p.holding_list === "Keep in Mind")}`;
-    await mailer.sendMail({
+    const exportError = await send({
       from, to,
       subject: `${tester ? "[Test] " : ""}Onboarding weekly export, ${today.date}`,
       text: `Attached is everyone removed from the onboarding pipeline as of ${today.date}.\n\n${summary}\n\nOpen the attachment in Excel, Numbers or Google Sheets.`,
       attachments: [{ filename: `removed-from-pipeline-${today.date}.csv`, content: "﻿" + lines.join("\r\n") + "\r\n", contentType: "text/csv; charset=utf-8" }],
     });
+    if (exportError) return await fail(exportError);
     return await finish(to.length, tester ? `Test export sent to ${tester}.` : `Export sent to ${to.length} admins.`);
   } catch (e) {
-    return json({ error: e instanceof Error ? e.message : String(e) }, 500);
+    const msg = e instanceof Error ? e.message : String(e);
+    try { await logFailure?.(msg); } catch { /* nothing more we can do */ }
+    return json({ error: msg }, 500);
   }
 });
