@@ -1,16 +1,17 @@
 // Edge Function: school-import
-// Copies events from the public school website calendars into school_events, once a
-// week (see cron.sql) or when an admin presses "Import now" under More.
+// Saves school website events into school_events, once a week.
 //
-// Both districts run Finalsite websites. Their calendar subscription files come back
-// empty, so this reads the calendar pages themselves, one month at a time, for this
-// month and the next three. Each website event is saved with a source_key; the next run
-// updates it if the school changed it and removes it if the school deleted it. Events
-// people added by hand have no source_key and are never changed or removed.
+// The school websites refuse requests from servers, so the pages are read in a normal
+// browser on an admin's computer by a weekly Claude task (see tools/read-school-calendars.js).
+// That script sends what it read here, with the token from school_import_secret. This
+// function saves the readings in school_import_pages and turns them into school events.
+// Each website event is saved with a source_key; the next run updates it if the school
+// changed it and removes it if the school deleted it. Events people added by hand have
+// no source_key and are never changed or removed.
 //
-// Deploy with "Verify JWT" turned OFF so the weekly job can call it. Anyone calling it
-// can only make it re-read the public school websites; a run is refused if one started
-// in the last two minutes.
+// Deploy with "Verify JWT" turned OFF. New readings need the token; a call without one
+// only re-applies the latest saved readings. A run is refused if one started in the last
+// two minutes.
 import { createClient } from "npm:@supabase/supabase-js@2";
 
 type Source = { host: string; element: number; page: number; schools: string[]; group: string; link: string; daysOffOnly?: boolean };
@@ -34,50 +35,19 @@ const SOURCES: Source[] = [
 const MONTHS_AHEAD = 3;
 
 type Found = { occ: string; date: string; title: string; start: string | null; location: string | null; cal: string | null };
+// How old a reading may be before it counts as missing.
+const MAX_AGE_HOURS = 72;
 
-const MONTH_NAMES = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-const decode = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&#x27;|&apos;|&rsquo;|&lsquo;/g, "'")
-  .replace(/&quot;|&ldquo;|&rdquo;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;|&#160;/g, " ")
-  .replace(/&ndash;|&mdash;/g, "-").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\s+/g, " ").trim();
-
-// Reads one month of a Finalsite calendar grid. Works for both districts' page layouts.
-export function parseMonth(html: string, year: number, month: number): Found[] {
-  const out: Found[] = [];
-  for (const box of html.split(/<div class="fsCalendarDaybox/).slice(1)) {
-    if (/^[^>]*fsCalendarOutOfRange/.test(box)) continue;
-    let y: number, m: number, d: number;
-    const dm = box.match(/data-day="(\d+)"\s+data-year="(\d+)"\s+data-month="(\d+)"/);
-    if (dm) { d = +dm[1]; y = +dm[2]; m = +dm[3] + 1; } else {
-      const t = box.match(/class="fsCalendarDate"[^>]*>([\s\S]*?)<\/div>/);
-      const mt = t && decode(t[1]).toLowerCase().match(/([a-z]+) (\d+)$/);
-      if (!mt) continue;
-      m = MONTH_NAMES.indexOf(mt[1]) + 1; d = +mt[2];
-      y = year + (m < month - 6 ? 1 : m > month + 6 ? -1 : 0);
-    }
-    if (m !== month || y !== year) continue;
-    const date = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
-    for (const p of box.split(/(?=<(?:a|button)[^>]*class="[^"]*fsCalendarEventLink)/).slice(1)) {
-      const a = p.match(/^<(?:a|button)([^>]*)>([\s\S]*?)<\/(?:a|button)>/);
-      if (!a || /fsReadMoreLink/.test(a[1])) continue;
-      const occ = (a[1].match(/data-occur-id="(\d+)"/) || [])[1];
-      const title = decode((a[1].match(/title="([^"]*)"/) || [])[1] ?? a[2]);
-      if (!occ || !title) continue;
-      const rest = p.slice(a[0].length, a[0].length + 3000);
-      const st = rest.match(/<time[^>]*datetime="([^"]+)"[^>]*class="fsStartTime"|<time[^>]*class="fsStartTime"[^>]*datetime="([^"]+)"/);
-      const loc = rest.match(/class="fsLocation"[^>]*>([\s\S]*?)<\/div>/);
-      const cal = rest.match(/id="calendar-\d+-event-\d+-cal-\d+"[^>]*>([\s\S]*?)<\/span>/);
-      out.push({ occ, date, title, start: st ? (st[1] || st[2]).slice(11, 16) : null, location: loc ? decode(loc[1]) || null : null, cal: cal ? decode(cal[1]) : null });
-    }
-  }
-  return out;
-}
+// Awareness months and weeks, and calendar observances, are left out.
+const SKIP = /(\bmonth|\bweek)\s*$|^(daylight saving|valentine|st\.? patrick|new year'?s eve|halloween|groundhog)/i;
 
 // Sorts a website event into one of the app's types.
-const DAY_OFF = /\b(no school|schools? closed|closed|holidays|holiday break|winter break|spring break|fall break|thanksgiving break|pd day|professional development day|teacher work ?day|staff planning|students? (out|off|do not report))\b/i;
+const DAY_OFF = /\b(no school|schools? closed|closed|holidays|holiday break|winter break|spring break|fall break|thanksgiving break|pd day|professional development day|teacher work ?day|staff planning|employees return|students? (out|off|do not report)|presidents?'?s? day|labor day|memorial day|thanksgiving|martin luther king|mlk|good friday|new year'?s day)\b/i;
 function category(title: string, cal: string | null): string {
   if (/e-?learning/i.test(title)) return "E-Learning Day";
   if (/early (release|dismissal)|half day|1\/2 day/i.test(title)) return "Half Day / Early Release";
-  if (DAY_OFF.test(title) || cal === "Holidays") return "No School";
+  // Long titles are usually spirit days ("...as we head into winter break!"), not days off.
+  if (cal === "Holidays" || (DAY_OFF.test(title) && title.length <= 70)) return "No School";
   if (/basketball/i.test(title)) return "Basketball";
   return "School Calendar";
 }
@@ -93,16 +63,6 @@ const cors = {
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json" } });
 
-async function fetchMonth(src: Source, year: number, month: number): Promise<Found[]> {
-  const cal = `${year}-${String(month).padStart(2, "0")}-15`;
-  const url = `https://${src.host}/fs/elements/${src.element}?cal_date=${cal}&is_draft=false&is_load_more=true&page_id=${src.page}&parent_id=${src.element}`;
-  const res = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (compatible; LeaderDirectoryCalendarImport/1.0)", "Accept": "text/html" }, signal: AbortSignal.timeout(20000) });
-  if (!res.ok) throw new Error(`${src.host} ${cal}: HTTP ${res.status}`);
-  const html = await res.text();
-  if (!/fsCalendarDaybox/.test(html)) throw new Error(`${src.host} ${cal}: the page no longer looks like a calendar`);
-  return parseMonth(html, year, month);
-}
-
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return json({ error: "Use POST." }, 405);
@@ -111,6 +71,22 @@ Deno.serve(async (req) => {
   const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // New readings from the weekly browser task.
+  if (Array.isArray(body?.pages)) {
+    const { data: secret } = await db.from("school_import_secret").select("token").eq("id", 1).maybeSingle();
+    if (!secret || String(body.token || "") !== secret.token) return json({ error: "Not allowed." }, 403);
+    const hosts = new Set(SOURCES.map((s) => s.host));
+    const clean = (v: unknown, n: number) => (v == null ? null : String(v).slice(0, n));
+    const rows = body.pages.filter((p: any) => hosts.has(p?.host) && /^\d{4}-\d{2}$/.test(p?.month)).slice(0, 200).map((p: any) => ({
+      host: p.host, month: p.month, ok: p.ok === true, error: clean(p.error, 300), read_at: new Date().toISOString(),
+      events: (Array.isArray(p.events) ? p.events : []).slice(0, 500).map((e: any) => ({
+        occ: clean(e.occ, 20), date: clean(e.date, 10), title: clean(e.title, 300), start: clean(e.start, 5), location: clean(e.location, 300), cal: clean(e.cal, 100),
+      })).filter((e: Found) => e.occ && /^\d{4}-\d{2}-\d{2}$/.test(e.date) && e.title),
+    }));
+    const { error } = await db.from("school_import_pages").upsert(rows, { onConflict: "host,month" });
+    if (error) return json({ error: error.message }, 500);
+  }
 
   if (!dry) {
     const { data: last } = await db.from("import_runs").select("started_at").order("started_at", { ascending: false }).limit(1).maybeSingle();
@@ -129,23 +105,45 @@ Deno.serve(async (req) => {
   const lastM = months.at(-1)!;
   const windowEnd = new Date(Date.UTC(lastM[0], lastM[1], 0)).toISOString().slice(0, 10);
 
-  // Read every school calendar one page at a time, with a pause between pages, so the
-  // import is light on the school websites. One event can show on several school pages;
-  // merge them.
+  // Use the latest reading of every school calendar page. The same event can show on
+  // several school pages, and a several-day event shows once per day: merge both, by
+  // district and title, into runs of days in a row.
   const problems: string[] = [];
-  const merged = new Map<string, { key: string; dates: Set<string>; title: string; start: string | null; location: string | null; cal: string | null; schools: Set<string>; link: string }>();
+  type Hit = { date: string; start: string | null; location: string | null; cal: string | null; schools: Set<string>; link: string };
+  const byTitle = new Map<string, { group: string; title: string; hits: Map<string, Hit> }>();
+  const { data: pages, error: pErr } = await db.from("school_import_pages").select("*");
+  if (pErr) return json({ error: pErr.message }, 500);
   for (const src of SOURCES) for (const [y, m] of months) {
-    await new Promise((r) => setTimeout(r, 1500));
-    let found: Found[];
-    try { found = await fetchMonth(src, y, m); } catch (e) { problems.push(String((e as Error).message || e)); continue; }
-    for (const f of found) {
+    const month = `${y}-${String(m).padStart(2, "0")}`;
+    const page = (pages || []).find((p) => p.host === src.host && p.month === month);
+    if (!page) { problems.push(`${src.host} ${month}: not read yet`); continue; }
+    if (!page.ok) { problems.push(`${src.host} ${month}: ${page.error || "could not be read"}`); continue; }
+    if (Date.now() - new Date(page.read_at).getTime() > MAX_AGE_HOURS * 3600e3) { problems.push(`${src.host} ${month}: last read ${String(page.read_at).slice(0, 10)}`); continue; }
+    for (const f of (page.events || []) as Found[]) {
+      if (SKIP.test(f.title)) continue;
       if (src.daysOffOnly && category(f.title, f.cal) === "School Calendar") continue;
-      const key = `${src.group}:${f.occ}`;
-      const cur = merged.get(key) || { key, dates: new Set(), title: f.title, start: f.start, location: f.location, cal: f.cal, schools: new Set(), link: src.link };
-      cur.dates.add(f.date);
-      src.schools.forEach((s) => cur.schools.add(s));
-      if (src.schools.length === 1) cur.link = src.link;
-      merged.set(key, cur);
+      const tkey = `${src.group}:${norm(f.title)}`;
+      const t = byTitle.get(tkey) || { group: src.group, title: f.title, hits: new Map() };
+      const hit = t.hits.get(f.date) || { date: f.date, start: f.start, location: f.location, cal: f.cal, schools: new Set(), link: src.link };
+      src.schools.forEach((s) => hit.schools.add(s));
+      if (src.schools.length === 1) hit.link = src.link;
+      t.hits.set(f.date, hit);
+      byTitle.set(tkey, t);
+    }
+  }
+  const nextDay = (iso: string) => new Date(Date.parse(`${iso}T12:00:00Z`) + 864e5).toISOString().slice(0, 10);
+  const merged: { key: string; dates: string[]; title: string; start: string | null; location: string | null; cal: string | null; schools: Set<string>; link: string }[] = [];
+  for (const t of byTitle.values()) {
+    const hits = [...t.hits.values()].sort((a, b) => a.date.localeCompare(b.date));
+    for (const h of hits) {
+      const last = merged.at(-1);
+      // Days in a row (a timed event on each day stays separate).
+      if (last && last.title === t.title && last.key.startsWith(`${t.group}:`) && !h.start && !last.start &&
+          nextDay(last.dates.at(-1)!) === h.date && [...h.schools].join() === [...last.schools].join()) {
+        last.dates.push(h.date);
+      } else {
+        merged.push({ key: `${t.group}:${norm(t.title).replace(/ /g, "-").slice(0, 80)}:${h.date}${h.start ? `T${h.start}` : ""}`, dates: [h.date], title: t.title, start: h.start, location: h.location, cal: h.cal, schools: h.schools, link: h.link });
+      }
     }
   }
 
@@ -157,8 +155,8 @@ Deno.serve(async (req) => {
   const imported = new Map((existing || []).filter((e) => e.source_key).map((e) => [e.source_key, e]));
 
   const rows = [];
-  for (const it of merged.values()) {
-    const dates = [...it.dates].sort();
+  for (const it of merged) {
+    const dates = it.dates;
     const cat = category(it.title, it.cal);
     const schools = [...it.schools].filter((s) => !byHand.some((h) =>
       String(h.schools || "").split("|").map((x: string) => x.trim()).includes(s) &&
@@ -188,11 +186,11 @@ Deno.serve(async (req) => {
         if (error) problems.push(`Updating "${r.title}": ${error.message}`); else updated++;
       }
     }
-    // Remove imported events the schools took down, but only when every page was read,
-    // so a website that is down for the day doesn't wipe its events.
+    // Remove imported events the schools took down, but only when every page was read
+    // this week, so a website that was down doesn't wipe its events.
     if (!problems.length) {
       const keep = new Set(rows.map((r) => r.source_key));
-      const gone = [...imported.values()].filter((e) => !keep.has(e.source_key) && e.date >= windowStart).map((e) => e.id);
+      const gone = [...imported.values()].filter((e) => !keep.has(e.source_key) && (e.end_date || e.date) >= windowStart).map((e) => e.id);
       if (gone.length) {
         const { error } = await db.from("school_events").delete().in("id", gone);
         if (error) problems.push(`Removing old events: ${error.message}`); else removed = gone.length;

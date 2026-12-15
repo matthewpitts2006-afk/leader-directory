@@ -157,9 +157,6 @@ function demoFunction(name, body) {
     }
     return { sent: 0, message: 'Demo mode: no email is sent from this computer.' };
   }
-  if (name === 'school-import') {
-    return { ok: true, found: 0, added: 0, updated: 0, removed: 0, problems: [], message: 'Demo mode: the school websites are only read on the real site.' };
-  }
   throw new Error(`Unknown function ${name}`);
 }
 function demoRpc(name, args) {

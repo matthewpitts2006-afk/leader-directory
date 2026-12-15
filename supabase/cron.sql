@@ -37,14 +37,3 @@ select cron.schedule('onboarding-export-summer', '35 12 * * 1', $job$
     headers := '{"Content-Type": "application/json"}'::jsonb,
     body := '{"kind": "export"}'::jsonb);
 $job$);
-
--- Weekly school website import: Mondays at 11:00 UTC (5 AM Central in winter, 6 AM in summer),
--- before the reminder email goes out.
-select cron.unschedule(jobname) from cron.job where jobname = 'school-import-weekly';
-select cron.schedule('school-import-weekly', '0 11 * * 1', $job$
-  select net.http_post(
-    url := 'https://dadheigbxeexvnldrpvo.supabase.co/functions/v1/school-import',
-    headers := '{"Content-Type": "application/json"}'::jsonb,
-    body := '{}'::jsonb,
-    timeout_milliseconds := 120000);
-$job$);

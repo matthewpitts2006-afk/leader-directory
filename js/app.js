@@ -1223,9 +1223,8 @@ function importSection() {
   }
   return `
     <h4>School website events <span class="count">${count}</span></h4>
-    <p class="muted small">Every Monday morning the app reads the calendars on the nine school websites and copies their events in, for this month and the next three. It adds new ones, updates ones a school changed, and removes ones a school took down. Events people add by hand are never touched.</p>
-    ${status}
-    <button class="btn" data-action="import-now">Import now</button>`;
+    <p class="muted small">Every Monday morning a scheduled Claude task reads the calendars on the nine school websites and copies their events in, for this month and the next three. It adds new ones, updates ones a school changed, and removes ones a school took down. Events people add by hand are never touched.</p>
+    ${status}`;
 }
 
 // ---- personal calendar subscription
@@ -1465,18 +1464,6 @@ const actions = {
     await reload('allowed_emails');
   },
   'show-request': () => showWelcome('request'),
-  'import-now': async (el) => {
-    el.disabled = true;
-    el.textContent = 'Reading the school websites...';
-    try {
-      const r = await db.callFunction('school-import', {});
-      await reload('school_events', 'import_runs');
-      toast(r.message || `Found ${r.found} events: ${r.added} new, ${r.updated} changed, ${r.removed} removed`, !r.ok);
-    } finally {
-      el.disabled = false;
-      el.textContent = 'Import now';
-    }
-  },
   'feed-make': async () => {
     await db.insert('calendar_feeds', [{ email: normEmail(S.email) }]);
     await reload('calendar_feeds');
