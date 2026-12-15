@@ -92,6 +92,8 @@ function showWelcome(state, extra = '') {
     body.innerHTML = '<div class="spinner" role="status" aria-label="Loading"></div>';
   } else if (state === 'signin') {
     body.innerHTML = `
+      <h1 class="welcome-head">Welcome back</h1>
+      <p class="tagline">Sign in to see what's coming up at your schools and who's going.</p>
       <form id="signin" class="stack">
         <label>Email
           <input type="email" name="email" required autocomplete="username" inputmode="email" placeholder="you@example.com">
@@ -99,18 +101,16 @@ function showWelcome(state, extra = '') {
         <label>Password
           <input type="password" name="password" required autocomplete="current-password">
         </label>
-        <button class="btn btn-primary" type="submit">Sign in</button>
-        <p class="muted small">Only approved leaders can sign in. Forgot your password? Ask an admin for a new temporary one.</p>
+        <button class="btn btn-primary btn-lg" type="submit">Sign in</button>
         <p class="error" id="signin-msg" hidden></p>
       </form>
-      <hr>
-      <p><strong>New here?</strong> Ask for an account and an admin will set you up.</p>
-      <button class="btn btn-outline-secondary" type="button" data-action="show-request">Request access</button>`;
+      <p class="welcome-foot small">New here? <button class="link" type="button" data-action="show-request">Request access</button><br>
+      Forgot your password? Ask an admin for a new one.</p>`;
   } else if (state === 'request') {
     body.innerHTML = `
+      <h1 class="welcome-head">Request access</h1>
+      <p class="tagline">An admin will check your request and send you a temporary password, usually by text.</p>
       <form id="request-access" class="stack">
-        <p><strong>Request access</strong></p>
-        <p class="muted small">An admin will check your request and send you a temporary password, usually by text.</p>
         <label>Your full name
           <input name="name" required minlength="2" maxlength="100" autocomplete="name">
         </label>
@@ -129,14 +129,14 @@ function showWelcome(state, extra = '') {
       </form>`;
   } else if (state === 'requested') {
     body.innerHTML = `
-      <p><strong>Request sent.</strong></p>
-      <p class="muted">An admin will look at it soon and send you a temporary password. Then come back here and sign in.</p>
+      <h1 class="welcome-head">Request sent</h1>
+      <p class="tagline">An admin will look at it soon and send you a temporary password. Then come back here and sign in.</p>
       <button class="btn btn-outline-secondary" data-action="show-signin">Back to sign in</button>`;
   } else if (state === 'newpass') {
     body.innerHTML = `
+      <h1 class="welcome-head">Choose your password</h1>
+      <p class="tagline">You signed in with a temporary password. Set a new one that only you know.</p>
       <form id="newpass" class="stack">
-        <p><strong>Choose your own password.</strong></p>
-        <p class="muted small">You signed in with a temporary password. Set a new one that only you know.</p>
         <label>New password (8 or more characters)
           <input type="password" name="password" required minlength="8" autocomplete="new-password">
         </label>
@@ -149,13 +149,13 @@ function showWelcome(state, extra = '') {
       </form>`;
   } else if (state === 'denied') {
     body.innerHTML = `
-      <p><strong>${esc(extra)} is not on the approved list.</strong></p>
-      <p class="muted">Ask the directory admin to approve your email, then sign in again.</p>
+      <h1 class="welcome-head">Not approved yet</h1>
+      <p class="tagline">${esc(extra)} is not on the approved list. Ask the directory admin to approve your email, then sign in again.</p>
       <button class="btn btn-outline-secondary" data-action="signout">Sign out</button>`;
   } else if (state === 'setup') {
     body.innerHTML = `
-      <p><strong>Almost there.</strong></p>
-      <p class="muted">This site is not connected to its database yet. The owner needs to fill in
+      <h1 class="welcome-head">Almost there</h1>
+      <p class="tagline">This site is not connected to its database yet. The owner needs to fill in
       <code>config.js</code> (see the README).</p>`;
   } else if (state === 'error') {
     body.innerHTML = `

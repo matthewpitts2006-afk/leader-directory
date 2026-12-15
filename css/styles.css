@@ -25,6 +25,7 @@
   --other: #6b7280;
   --good: #2e8b57;
   --tabs-h: 62px;
+  --welcome-deep: #0f2a44;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -113,30 +114,40 @@ code { background: var(--line); padding: 1px 5px; border-radius: 4px; }
 .error { color: var(--danger); }
 .grow { flex: 1 1 auto; min-width: 0; }
 
-/* ---------- welcome */
+/* ---------- welcome: one headline, one supporting line, one button */
 .welcome {
   min-height: 100dvh;
   display: grid;
   place-items: center;
   padding: 24px 16px;
-  background: linear-gradient(160deg, var(--brand), #0f2a44);
+  background:
+    radial-gradient(120% 70% at 0% 0%, color-mix(in srgb, var(--accent) 55%, transparent), transparent 60%),
+    radial-gradient(90% 60% at 100% 100%, color-mix(in srgb, var(--half) 35%, transparent), transparent 65%),
+    var(--welcome-deep);
 }
 .welcome-card {
   width: min(400px, 100%);
   background: var(--card);
-  border-radius: 18px;
-  padding: 32px 24px;
+  border-radius: 20px;
+  padding: 28px 24px 22px;
   text-align: center;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.3);
+  animation: welcome-in 0.5s ease-out both;
 }
+@keyframes welcome-in { from { opacity: 0; transform: translateY(12px); } }
+@media (prefers-reduced-motion: reduce) { .welcome-card { animation: none; } }
+.welcome-brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; color: var(--muted); margin-bottom: 18px; }
 .logo {
-  width: 64px; height: 64px; margin: 0 auto 14px;
+  width: 36px; height: 36px;
   display: grid; place-items: center;
-  border-radius: 16px; background: var(--brand); color: #fff;
-  font-weight: 700; font-size: 1.5rem; letter-spacing: 1px;
+  border-radius: 10px; background: var(--brand); color: #fff;
+  font-weight: 700; font-size: 0.95rem; letter-spacing: 0.5px;
 }
-.tagline { color: var(--muted); margin-bottom: 20px; }
+.welcome-head { font-size: 2rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.1; margin: 0 0 8px; }
+.tagline { color: var(--muted); margin: 0 auto 20px; max-width: 30ch; }
 .welcome form { text-align: left; }
+.welcome-foot { color: var(--muted); margin: 18px 0 0; line-height: 1.7; }
+.welcome-foot .link { font-size: inherit; font-weight: 600; color: var(--accent); padding: 6px 2px; }
 .spinner {
   width: 32px; height: 32px; margin: 12px auto;
   border: 3px solid var(--line); border-top-color: var(--accent);
