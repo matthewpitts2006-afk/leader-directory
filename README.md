@@ -34,11 +34,11 @@ Two small Supabase Edge Functions do the jobs the website is not allowed to do i
 | Function | What it does | Code |
 | --- | --- | --- |
 | `admin-users` | Creates accounts, resets passwords, removes accounts. Admins only. | `supabase/functions/admin-users/index.ts` |
-| `onboarding-email` | Sends the daily stall reminder and the Monday CSV export. | `supabase/functions/onboarding-email/index.ts` |
+| `onboarding-email` | Sends the weekly stall reminder and the weekly CSV export, both on Monday mornings. | `supabase/functions/onboarding-email/index.ts` |
 
 In Supabase: **Edge Functions > Deploy a new function > Via Editor**. Use the exact name from the table, paste the file's contents, and deploy. For each function, open its **Details** and turn **Verify JWT** off (each function checks who is calling by itself).
 
-Then run `supabase/cron.sql` in the SQL Editor. That schedules the reminder for 7:30 AM Central every day and the export for Monday mornings.
+Then run `supabase/cron.sql` in the SQL Editor. That schedules the reminder and the export for 7:30 AM Central every Monday. If you ran an older copy of this file, run it again: it replaces the old daily schedule.
 
 ### 6. Sign-in settings
 In Supabase: **Authentication > Sign In / Providers**.
@@ -71,7 +71,7 @@ Never put the App Password in this repository, in `config.js`, or in a chat. It 
 | "Gmail requires an App Password (534)" | Turn on 2-Step Verification for that Google account, then create an App Password. |
 | "Could not connect to Gmail" | Usually temporary. Try **Check again** in a few minutes. |
 | "No one tagged Onboarding Team has an email on file" | Link those leaders' accounts (**More > Accounts**) or add an email on their roster entry. |
-| Ready, but no daily email | The daily email is sent only when at least one prospect is stalled. **Recent scheduled runs** says "No one is stalled" on those days. |
+| Ready, but no weekly email | The Monday email is sent only when at least one prospect is stalled. **Recent scheduled runs** says "No one is stalled" on those weeks. |
 
 **Updating the Gmail app password later** (for example if Google revokes it or you change your Google password): create a new one at myaccount.google.com/apppasswords, then in Supabase **Edge Functions > Secrets** edit `GMAIL_APP_PASSWORD` and paste the new one. Delete the old one on the Google page. Nothing else changes.
 
@@ -90,7 +90,7 @@ Sign in with your admin email. Admins see extra buttons that other leaders do no
 | **Update phone or email** | **Roster** > **Edit** next to the person > fill in Phone / Email > **Save**. |
 | **Move a leader or change team lead** | Same Edit form: change Assignment or tick "Team lead". |
 | **Let a team lead edit availability** | Tick "Team lead" on their roster entry, create their account, and link it (above). The yellow box under **More > Accounts** lists every team lead who can't edit yet and why. |
-| **Tag Onboarding Team members** | **Roster** > **Edit** next to the person > Tags > tick **Onboarding Team** > **Save**. They need an email on their roster entry to get the daily reminder. **Onboarding > Onboarding settings** lists who is tagged and who is missing an email. |
+| **Tag Onboarding Team members** | **Roster** > **Edit** next to the person > Tags > tick **Onboarding Team** > **Save**. They need an email on their roster entry to get the weekly reminder. **Onboarding > Onboarding settings** lists who is tagged and who is missing an email. |
 | **Edit stall thresholds** | **Onboarding** > Onboarding settings > change the days for each stage (2 to 5) > **Save days**. |
 | **Change semester start dates** | **More** > Semester start dates. Team leads see a "review availability" reminder for about a month after each date. |
 | **Remove a saved "Other" event name** | **More** > Saved event names > tap the name. |

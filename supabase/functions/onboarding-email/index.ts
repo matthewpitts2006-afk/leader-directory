@@ -1,11 +1,11 @@
 // Edge Function: onboarding-email
 // Sends two emails from the owner's Gmail account:
-//   kind "stall"  : the daily summary of stalled prospects, to leaders tagged "Onboarding Team"
+//   kind "stall"  : the Monday summary of stalled prospects, to leaders tagged "Onboarding Team"
 //   kind "export" : the Monday CSV of everyone removed from the pipeline, to the admins
 //
 //   kind "status" : admins only; reports whether sending is set up. Sends nothing.
 //
-// Scheduled runs (see supabase/cron.sql) only send around 7:30 AM Central, and at
+// Scheduled runs (see supabase/cron.sql) only send around 7:30 AM Central on Mondays, and at
 // most once a day per kind; a failed scheduled run is recorded in email_log as
 // "Failed: ...". A signed-in admin can also call it from the app as a test; a
 // test goes to that admin's own email only, and a failure comes back as an error.
@@ -136,7 +136,7 @@ Deno.serve(async (req) => {
       // Scheduled run. Anyone can reach this address, so it only ever does the
       // one planned send: in the 7 AM Central hour, once per day per kind.
       if (today.hour !== 7) return json({ sent: 0, message: "Not the 7 AM Central hour; nothing sent." });
-      if (kind === "export" && today.weekday !== "Mon") return json({ sent: 0, message: "The export only goes out on Mondays." });
+      if (today.weekday !== "Mon") return json({ sent: 0, message: "Scheduled emails only go out on Mondays." });
       const { error } = await db.from("email_log").insert({ kind, sent_on: today.date, detail: "started" });
       if (error) return json({ sent: 0, message: "Already handled today." });
       logFailure = async (msg: string) => {

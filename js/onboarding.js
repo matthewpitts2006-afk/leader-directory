@@ -83,7 +83,7 @@ async function loadMailStatus() {
 
 function mailBox() {
   const st = mail.status;
-  const KIND = { stall: 'Daily reminder', export: 'Weekly export' };
+  const KIND = { stall: 'Weekly reminder', export: 'Weekly export' };
   const head = mail.loading && !st ? '<p class="muted small">Checking…</p>'
     : !st ? ''
     : st.configured
@@ -98,7 +98,7 @@ function mailBox() {
   return `
     ${head}
     <h4>Recent scheduled runs</h4>
-    ${mail.log == null ? '' : rows ? `<ul class="notes">${rows}</ul>` : '<p class="faint small">No scheduled runs yet. The first one happens at 7:30 AM Central.</p>'}
+    ${mail.log == null ? '' : rows ? `<ul class="notes">${rows}</ul>` : '<p class="faint small">No scheduled runs yet. The first one happens Monday at 7:30 AM Central.</p>'}
     <p><button class="btn small" data-action="mail-check"${mail.loading ? ' disabled' : ''}>${mail.loading ? 'Checking…' : 'Check again'}</button></p>`;
 }
 function renderMailBox() {
@@ -114,7 +114,7 @@ function settingsCard() {
     <details class="card" id="onb-settings"${mail.open ? ' open' : ''}>
       <summary><strong>Onboarding settings</strong> <span class="faint small">admins only</span></summary>
       <h4>Stall reminders</h4>
-      <p class="muted small">A prospect is "stalled" after this many days in a stage (2 to 5). Each morning at 7:30 Central, one summary email goes to everyone tagged ${esc(ONBOARDING_TAG)}, only if someone is stalled.</p>
+      <p class="muted small">A prospect is "stalled" after this many days in a stage (2 to 5). Every Monday at 7:30 AM Central, one summary email goes to everyone tagged ${esc(ONBOARDING_TAG)}, only if someone is stalled.</p>
       <form id="thresholds-form" class="stack">
         <div class="thresholds">
           ${STAGES.map((s) => `<label>${esc(s)} <input type="number" name="${esc(s)}" min="2" max="5" step="1" required value="${threshold(s)}"></label>`).join('')}
@@ -124,7 +124,7 @@ function settingsCard() {
       <h4>${esc(ONBOARDING_TAG)} <span class="count">${team.length}</span></h4>
       <p class="small">${team.length ? esc(team.map((l) => l.name).join(', ')) : '<span class="faint">No one is tagged yet, so no reminder emails will be sent.</span>'}</p>
       ${team.length && noEmail.length === team.length
-        ? `<p class="note warn"><strong>No one tagged ${esc(ONBOARDING_TAG)} has an email on file, so the daily reminder goes to no one.</strong> Link their accounts under More &gt; Accounts, or add an email on their roster entry.</p>`
+        ? `<p class="note warn"><strong>No one tagged ${esc(ONBOARDING_TAG)} has an email on file, so the weekly reminder goes to no one.</strong> Link their accounts under More &gt; Accounts, or add an email on their roster entry.</p>`
         : noEmail.length ? `<p class="note warn">No email on file, so they will not get reminders: ${esc(noEmail.map((l) => l.name).join(', '))}</p>` : ''}
       <p class="muted small">To add or remove someone: Roster &gt; Edit next to their name &gt; Tags.</p>
       <h4>Email sending</h4>
