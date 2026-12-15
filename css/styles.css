@@ -244,7 +244,16 @@ input:disabled { opacity: 0.5; }
 
 /* ---------- event cards */
 .item { border: 1px solid var(--line); border-left: 5px solid var(--c, var(--cal)); border-radius: 10px; background: var(--card); margin-top: 8px; }
-.item summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid; gap: 2px; }
+.item summary { list-style: none; cursor: pointer; padding: 10px 12px; display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; column-gap: 12px; }
+.item-text { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+/* Date first: day number large, short month under it. The card's left edge keeps the category color. */
+.date-tile {
+  display: grid; justify-items: center; align-content: center; width: 52px; min-height: 48px; padding: 7px 0 6px;
+  border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 0.8rem; line-height: 1.15;
+}
+.date-tile b { color: var(--text); font-size: 1.35rem; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.time-tile b { font-size: 1.05rem; }
+.item.closed .date-tile b { color: var(--muted); }
 .item summary::-webkit-details-marker { display: none; }
 .item-title { font-weight: 600; }
 .item-meta { font-size: 0.85rem; color: var(--muted); }

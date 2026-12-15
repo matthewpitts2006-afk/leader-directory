@@ -1,7 +1,7 @@
 import {
   SCHOOLS, SCHOOL_NAMES, schoolByName, ASSIGNMENTS, VISIT_TYPES, EVENT_CATEGORIES, CATEGORIES, BLOCKING,
   CAT_CLASS, LAST_DAY_FALLBACK, EVENING_START, esc, toDate, toIso, addDays, todayIso, fmtDate, weekdayName,
-  parseTime, fmtTime, weeklyDates, schoolListLabel, downloadIcs, googleCalUrl,
+  parseTime, fmtTime, fmtMins, weeklyDates, schoolListLabel, downloadIcs, googleCalUrl,
   GROUPS, SITES, TEAMS, ONBOARDING_TAG, DEFAULT_SEMESTER_STARTS,
   normEmail, sameEmail, rosterFor, suggestLeaders, localDay,
 } from './util.js';
@@ -349,7 +349,17 @@ const personList = (list) => `<ul class="people">${sortLeaders(list).map(personR
 function itemCard(it, { showDate = false } = {}) {
   const range = it.end > it.date ? `${fmtDate(it.date)} to ${fmtDate(it.end)}` : fmtDate(it.date);
   const where = schoolListLabel(it.schools);
-  const meta = [showDate ? range : '', it.timeText, it.kind === 'event' ? where[0].toUpperCase() + where.slice(1) : '']
+  // Lists that span many days lead with a date tile; a single day's list already has the date
+  // in its heading, so it leads with the start time instead.
+  const startTime = it.mins != null ? fmtMins(it.mins) : '';
+  const lead = showDate
+    ? `<time class="date-tile" datetime="${it.date}"><b>${Number(it.date.slice(8))}</b>${fmtDate(it.date, { month: 'short' })}</time>`
+    : `<span class="date-tile time-tile">${startTime ? `<b>${startTime.replace(/ [AP]M$/, '')}</b>${startTime.slice(-2)}` : '<b>All</b>day'}</span>`;
+  const when = showDate
+    ? (it.end > it.date ? `${fmtDate(it.date, { weekday: 'short' })} to ${fmtDate(it.end)}` : fmtDate(it.date, { weekday: 'short' }))
+    : '';
+  const timeLine = showDate || it.timeText !== startTime ? it.timeText : '';
+  const meta = [when, timeLine, it.kind === 'event' ? where[0].toUpperCase() + where.slice(1) : '']
     .filter(Boolean).map(esc).join(' · ');
   const canEdit = it.kind === 'visit' || S.isAdmin || canEditSchools(it.schools);
   const sources = it.source.split(/\s*;\s*/).filter((u) => /^https?:\/\//.test(u));
@@ -365,9 +375,12 @@ function itemCard(it, { showDate = false } = {}) {
   return `
     <details class="item c-${cls}${it.status !== 'scheduled' ? ' closed' : ''}${it.status === 'canceled' ? ' canceled' : ''}">
       <summary>
-        <span class="item-title">${esc(it.title)}</span>
-        <span class="item-meta">${meta || esc(it.category)}${outcome ? ` ${outcome}` : ''}</span>
-        ${who ? `<span class="item-meta">${who}</span>` : ''}
+        ${lead}
+        <span class="item-text">
+          <span class="item-title">${esc(it.title)}</span>
+          <span class="item-meta">${meta || esc(it.category)}${outcome ? ` ${outcome}` : ''}</span>
+          ${who ? `<span class="item-meta">${who}</span>` : ''}
+        </span>
       </summary>
       <div class="item-body">
         <div><span class="badge rounded-pill c-${cls}">${esc(it.category)}</span>${it.series ? ' <span class="badge rounded-pill text-secondary-emphasis bg-secondary-subtle border border-secondary-subtle">Repeats weekly</span>' : ''}</div>
