@@ -222,13 +222,15 @@ async function reload(...tables) {
   updateBadges();
   route();
 }
+// The Onboarding tab is for admins and leaders tagged Onboarding Team.
+const canOnboard = () => S.isAdmin || (S.me?.tags || []).includes(ONBOARDING_TAG);
 const pendingRequests = () => (S.requests || []).filter((r) => r.status === 'pending');
 // A count on the More tab when admins have access requests waiting.
 function updateBadges() {
   const tab = $('.tabs a[data-tab="more"]');
   if (!tab) return;
   const n = S.isAdmin ? pendingRequests().length : 0;
-  tab.innerHTML = `More${n ? ` <span class="badge warn" aria-label="${n} waiting">${n}</span>` : ''}`;
+  tab.querySelector('.tl').innerHTML = `More${n ? ` <span class="badge warn" aria-label="${n} waiting">${n}</span>` : ''}`;
 }
 
 const splitSchools = (text) => String(text || '').split('|').map((s) => s.trim()).filter(Boolean);
@@ -513,6 +515,7 @@ function saveCalPrefs() {
   try {
     localStorage.setItem(calKey(), JSON.stringify({
       view: S.cal.view, schools: [...f.schools], cats: [...f.cats], homeOnly: f.homeOnly, tod: f.tod,
+      hadMine: mySchools().length > 0,
     }));
   } catch { /* private window */ }
 }
@@ -528,6 +531,8 @@ function loadCalPrefs() {
       cats: new Set((saved.cats || []).filter((x) => CATEGORIES.includes(x))),
       homeOnly: !!saved.homeOnly, tod: ['any', 'day', 'eve'].includes(saved.tod) ? saved.tod : 'any',
     };
+    // Saved before this account was linked to the roster: start on their own schools now.
+    if (saved.hadMine === false && !S.cal.filters.schools.size) S.cal.filters.schools = new Set(mySchools());
   } else {
     S.cal.filters.schools = new Set(mySchools());
   }
@@ -565,7 +570,9 @@ function scopeNote() {
 function filterPanel() {
   const f = S.cal.filters;
   return `
-    <section class="card filters">
+    <div class="sheet-backdrop" data-action="f-toggle"></div>
+    <section class="card filters" role="dialog" aria-label="Calendar filters">
+      <div class="sheet-head"><h3>Filters</h3><button class="btn small primary" data-action="f-toggle">Done</button></div>
       <div class="f-group">
         <div class="f-label">School
           <span class="quick">
@@ -641,6 +648,7 @@ function monthGrid(items) {
   const start = addDays(first, -toDate(first).getUTCDay());
   const schools = shadeSchools();
   const today = todayIso();
+  const monthCats = new Set(items.filter((i) => i.date < nextMonth && i.end >= first).map((i) => i.category));
   let cells = '';
   for (let d = start; d < nextMonth || toDate(d).getUTCDay() !== 0; d = addDays(d, 1)) {
     const inMonth = d >= first && d < nextMonth;
@@ -660,7 +668,10 @@ function monthGrid(items) {
     <div class="month-nav">
       <button class="btn small" data-action="month" data-v="-1" aria-label="Previous month">&lsaquo;</button>
       <h3>${fmtDate(first, { month: 'long', year: 'numeric' })}</h3>
-      <button class="btn small" data-action="month" data-v="1" aria-label="Next month">&rsaquo;</button>
+      <span class="row">
+        ${today.startsWith(S.cal.month) ? '' : '<button class="btn small" data-action="cal-today">Today</button>'}
+        <button class="btn small" data-action="month" data-v="1" aria-label="Next month">&rsaquo;</button>
+      </span>
     </div>
     <div class="grid" role="grid">
       ${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => `<div class="dow">${d}</div>`).join('')}
@@ -670,12 +681,13 @@ function monthGrid(items) {
       <span><i class="sw off"></i>No school</span>
       <span><i class="sw off-some"></i>No school at some</span>
       <span><i class="sw short"></i>Half day / e-learning</span>
-    </div>`;
+    </div>
+    ${monthCats.size ? `<div class="legend cats">${CATEGORIES.filter((c) => monthCats.has(c)).map((c) => `<span><i class="dot c-${CAT_CLASS[c] || 'cal'}"></i>${esc(c)}</span>`).join('')}</div>` : ''}`;
 }
 
 function dayPanel(items) {
   const d = S.cal.day;
-  if (!d) return '<aside class="day-panel card"><p class="muted">Tap a day to see what is happening.</p></aside>';
+  if (!d) return `<aside class="day-panel card"><p class="muted">${desktop() ? 'Pick' : 'Tap'} a day to see what is happening.</p></aside>`;
   const st = dayStatus(d, shadeSchools());
   const dayItems = items.filter((i) => i.date <= d && i.end >= d);
   return `
@@ -686,6 +698,9 @@ function dayPanel(items) {
       <button class="btn block" data-action="new-visit" data-date="${d}">Schedule an event this day</button>
     </aside>`;
 }
+
+const TIP_KEY = 'leader-directory-hide-feed-tip';
+const tipHidden = () => { try { return !!localStorage.getItem(TIP_KEY); } catch { return false; } };
 
 function renderCalendar() {
   const c = S.cal;
@@ -701,10 +716,9 @@ function renderCalendar() {
   view.innerHTML = `
     <div class="page-head">
       <h2>Calendar</h2>
-      <div class="row">
-        ${editableSchools().length ? '<button class="btn small" data-action="edit-event">Add school event</button>' : ''}
-        <button class="btn primary small" data-action="new-visit">Add event</button>
-      </div>
+      ${editableSchools().length
+        ? '<button class="btn primary small" data-action="add-choose">+ Add</button>'
+        : '<button class="btn primary small" data-action="new-visit">+ Add event</button>'}
     </div>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Calendar view">
@@ -714,7 +728,7 @@ function renderCalendar() {
       <button class="btn small" data-action="f-toggle" aria-expanded="${c.filtersOpen}">Filters${n ? ` (${n})` : ''}</button>
     </div>
     ${c.filtersOpen ? filterPanel() : scopeNote()}
-    ${(S.feeds || []).length ? '' : '<p class="small"><a href="#/more">Put these events in your phone\'s calendar</a></p>'}
+    ${(S.feeds || []).length || tipHidden() ? '' : '<p class="small tip"><a href="#/more">Put these events in your phone\'s calendar</a> <button class="link" data-action="hide-feed-tip" aria-label="Hide this tip">&times;</button></p>'}
     ${c.view === 'list'
       ? pastList(items) + upcomingList(items)
       : `<div class="month-wrap"><div class="month card">${monthGrid(items)}</div>${dayPanel(items)}</div>`}`;
@@ -1337,10 +1351,16 @@ function readNewPassword(form) {
 
 async function route() {
   if ($('#app').hidden) return;
-  const [, page = 'roster', arg] = location.hash.split('/');
+  // The calendar is what most leaders come for, so it is the home page.
+  const [, page = 'calendar', arg] = location.hash.split('/');
   const tab = page === 'school' ? 'schools' : page === 'availability' ? 'roster'
-    : ['roster', 'calendar', 'schools', 'onboarding', 'more'].includes(page) ? page : 'roster';
-  $$('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === tab));
+    : ['roster', 'calendar', 'schools', 'onboarding', 'more'].includes(page) ? page : 'calendar';
+  if (page === 'onboarding' && !canOnboard()) { location.hash = '#/calendar'; return; }
+  $('.tabs a[data-tab="onboarding"]').hidden = !canOnboard();
+  $$('.tabs a').forEach((a) => {
+    a.classList.toggle('on', a.dataset.tab === tab);
+    if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   $('#banner').innerHTML = page === 'availability' ? '' : avail.semesterBanner();
   if (page === 'calendar') renderCalendar();
   else if (page === 'schools') renderSchools();
@@ -1350,7 +1370,8 @@ async function route() {
   else if (page === 'more') {
     if (S.isAdmin && !S.allowed.length) S.allowed = await db.list('allowed_emails').catch(() => []);
     renderMore();
-  } else renderRoster();
+  } else if (page === 'roster') renderRoster();
+  else renderCalendar();
 }
 let lastHash = '';
 addEventListener('hashchange', () => {
@@ -1376,6 +1397,14 @@ const actions = {
     await reload('leaders');
   },
 
+  // One Add button: our own event, or a school date (game, day off) for leads who may add those.
+  'add-choose': () => openDialog(`
+    <div class="stack">
+      <h3>What are you adding?</h3>
+      <button class="btn choice" data-action="new-visit"><strong>Our event</strong><span class="muted small">Club, lunch room visit, cookie run, hang out, small group</span></button>
+      <button class="btn choice" data-action="edit-event"><strong>School date</strong><span class="muted small">Game, day off, early release, other school calendar date</span></button>
+      <div class="row end"><span class="grow"></span><button class="btn" data-action="close">Cancel</button></div>
+    </div>`),
   'new-visit': (el) => visitForm(null, { date: el.dataset.date, school: el.dataset.school }),
   'edit-visit': (el) => visitForm(el.dataset.id),
   'delete-visit': () => deleteVisit($('#visit-form')),
@@ -1420,7 +1449,9 @@ const actions = {
   'f-all': () => { S.cal.filters.schools = new Set(); renderCalendar(); },
   'f-clear': () => { S.cal.filters = { schools: new Set(), cats: new Set(), homeOnly: false, tod: 'any' }; renderCalendar(); },
   more: () => { S.cal.limit += 40; renderCalendar(); },
-  day: (el) => { S.cal.day = el.dataset.date; S.cal.month = el.dataset.date.slice(0, 7); renderCalendar(); if (!desktop()) $('.day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); },
+  'hide-feed-tip': () => { try { localStorage.setItem(TIP_KEY, '1'); } catch { /* private window */ } renderCalendar(); },
+  'cal-today': () => { S.cal.day = todayIso(); S.cal.month = S.cal.day.slice(0, 7); renderCalendar(); },
+  day: (el) => { S.cal.day = el.dataset.date; S.cal.month = el.dataset.date.slice(0, 7); renderCalendar(); if (!desktop()) $('.day-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); },
   month: (el) => {
     const [y, m] = S.cal.month.split('-').map(Number);
     S.cal.month = toIso(new Date(Date.UTC(y, m - 1 + Number(el.dataset.v), 1))).slice(0, 7);
